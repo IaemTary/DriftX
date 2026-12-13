@@ -1,4 +1,4 @@
-package app.drift
+package app.driftx
 
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec

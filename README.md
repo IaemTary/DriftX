@@ -18,7 +18,7 @@ DriftX sends files between your PC and any Android phone using Google's Quick Sh
 
 ## Get it
 
-- **Android 12 or newer (optional):** download `DriftX.apk` from [Releases](https://github.com/IaemTary/DriftX/releases/latest) and allow installs from your browser or file manager when asked. The app still shows up as **Drift** on your phone. You don't need it to receive from a phone, since stock Quick Share talks to Drift fine. It's what turns on the fast direct link.
+- **Android 12 or newer (optional):** download `DriftX.apk` from [Releases](https://github.com/IaemTary/DriftX/releases/latest) and allow installs from your browser or file manager when asked. You don't need it to receive from a phone, since stock Quick Share talks to Drift fine. It's what turns on the fast direct link.
 - **Windows 10 or 11 (64-bit):** this fork doesn't publish a Windows installer yet. You can build it from source (see below), or use the original's `Drift-win-Setup.exe` from [dan-el-7/drift Releases](https://github.com/dan-el-7/drift/releases/latest), which doesn't include this fork's changes. It isn't code-signed, so SmartScreen will warn you. Click **More info → Run anyway**.
 
 ## Using it
@@ -45,7 +45,7 @@ Copy-Item "$env:APPDATA\Drift\core.log" "$HOME\Desktop\drift-pc.log"
 **Android**: plug the phone in with USB debugging on, then:
 
 ```sh
-adb shell run-as app.drift cat files/core.log > drift-phone.log
+adb shell run-as app.driftx cat files/core.log > drift-phone.log
 ```
 
 Open an [issue](https://github.com/IaemTary/DriftX/issues) with what you did and attach the logs. They include your device names and local IP addresses, so look them over before posting.

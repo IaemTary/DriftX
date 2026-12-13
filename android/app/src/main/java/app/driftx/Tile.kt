@@ -1,4 +1,4 @@
-package app.drift
+package app.driftx
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -29,11 +29,11 @@ class DriftTile : TileService() {
         val turnOn = !(VisibleService.tileActive && Drift.visible)
         if (!turnOn) {
             Drift.show(Visibility.Hidden)
-            android.widget.Toast.makeText(this, "Drift: hidden", android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(this, "DriftX: hidden", android.widget.Toast.LENGTH_SHORT).show()
         } else {
             if (!VisibleService.enableTile(this)) { update(); return }
             Drift.show(Visibility.TenMinutes)
-            android.widget.Toast.makeText(this, "Drift: visible to nearby devices for 10 minutes", android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(this, "DriftX: visible to nearby devices for 10 minutes", android.widget.Toast.LENGTH_SHORT).show()
         }
         // the service starts a moment later: show what was just asked for, not what's running yet
         update(turnOn)
@@ -71,7 +71,7 @@ class VisibleService : Service() {
         active = this
         notifications.createNotificationChannel(NotificationChannel(CHANNEL, "Nearby sharing", NotificationManager.IMPORTANCE_LOW))
         val current = status()
-        val initial = current ?: Status("Drift", "Nearby sharing")
+        val initial = current ?: Status("DriftX", "Nearby sharing")
         startForeground(ID, notification(initial), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
         shown = initial
         refreshTile()
@@ -102,9 +102,9 @@ class VisibleService : Service() {
                 expanded = "$summary\n$sizes\n$direction $peer" +
                     if (transfers.size > 1) " · $detail" else "")
         }
-        if (Drift.preparingSend) return Status("Preparing to send", "Drift", busy = true)
-        if (Drift.savingFiles > 0) return Status("Saving files", "Drift", busy = true)
-        if (tileActive && Drift.visible) return Status("Visible to nearby devices", "Tap the Drift tile to hide.")
+        if (Drift.preparingSend) return Status("Preparing to send", "DriftX", busy = true)
+        if (Drift.savingFiles > 0) return Status("Saving files", "DriftX", busy = true)
+        if (tileActive && Drift.visible) return Status("Visible to nearby devices", "Tap the DriftX tile to hide.")
         return null
     }
 

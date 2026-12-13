@@ -27,7 +27,7 @@
         android:name=".DriftApp"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
-        android:label="Drift"
+        android:label="DriftX"
         android:supportsRtl="true"
         android:enableOnBackInvokedCallback="true"
         android:theme="@style/Drift">
@@ -45,14 +45,14 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
             </intent-filter>
             <!-- Share to Drift from any app -->
-            <intent-filter android:label="Drift">
+            <intent-filter android:label="DriftX">
                 <action android:name="android.intent.action.SEND" />
                 <action android:name="android.intent.action.SEND_MULTIPLE" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="*/*" />
             </intent-filter>
             <!-- "Open with" too, for apps that only offer that: Drift sends the file (files only, never web links) -->
-            <intent-filter android:label="Send with Drift">
+            <intent-filter android:label="Send with DriftX">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="content" />
@@ -65,7 +65,7 @@
             android:name=".DriftTile"
             android:exported="true"
             android:icon="@drawable/ic_tile"
-            android:label="Drift"
+            android:label="DriftX"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
@@ -78,7 +78,7 @@
         <!-- Settings > Log > Share log -->
         <provider
             android:name="androidx.core.content.FileProvider"
-            android:authorities="app.drift.logs"
+            android:authorities="app.driftx.logs"
             android:exported="false"
             android:grantUriPermissions="true">
             <meta-data

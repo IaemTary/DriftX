@@ -1,4 +1,4 @@
-package app.drift
+package app.driftx
 
 import android.content.Context
 import android.content.Intent
@@ -100,7 +100,7 @@ object Drift {
     /** Things waiting to be sent while the user picks a device (from Share or the picker). */
     var outbox by mutableStateOf<Outbox?>(null)
 
-    /** A folder the user picked (Storage Access Framework tree); null = Download/Drift. */
+    /** A folder the user picked (Storage Access Framework tree); null = Download/DriftX. */
     var saveTree by mutableStateOf<Uri?>(null)
         private set
     /** Show the link type (Bluetooth, Wi-Fi Direct...) in the status line and transfer screen. */
@@ -113,7 +113,7 @@ object Drift {
 
     val visible get() = visibility != Visibility.Hidden
     val downloadDir: File
-        get() = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Drift")
+        get() = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "DriftX")
 
     fun init(ctx: Context) {
         if (core != null) return
@@ -139,7 +139,7 @@ object Drift {
         DeviceKey.secretHex(app)?.let { cfg.put("device_secret", it) }
         started = c.start(cfg)
         if (started) show(if (prefs.getBoolean("always_visible", false)) Visibility.Always else Visibility.TenMinutes)
-        else notice = Notice("Drift couldn't start", "Restart the app.", lasting = true)
+        else notice = Notice("DriftX couldn't start", "Restart the app.", lasting = true)
     }
 
     private fun systemName() = Settings.Global.getString(app.contentResolver, "device_name")?.takeIf { it.isNotBlank() } ?: Build.MODEL
@@ -164,7 +164,7 @@ object Drift {
         prefs.edit().putBoolean("link_details", on).apply()
     }
 
-    /** A folder from the system picker, or null for Download/Drift. */
+    /** A folder from the system picker, or null for Download/DriftX. */
     fun saveInto(tree: Uri?) {
         val cr = app.contentResolver
         saveTree?.let { old -> if (old != tree) runCatching { cr.releasePersistableUriPermission(old, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } }
@@ -173,10 +173,10 @@ object Drift {
         prefs.edit().putString("save_tree", tree?.toString()).apply()
     }
 
-    /** "Download/Drift", or the picked folder as the user knows it ("Documents/Work", "SD card/Drift"). */
+    /** "Download/DriftX", or the picked folder as the user knows it ("Documents/Work", "SD card/Drift"). */
     val saveLabel: String
         get() {
-            val t = saveTree ?: return "Download/Drift"
+            val t = saveTree ?: return "Download/DriftX"
             val id = runCatching { DocumentsContract.getTreeDocumentId(t) }.getOrNull() ?: return "Chosen folder"
             // Files' own storage: "primary:Documents/Work", or "<volume id>:<path>" on an SD card
             if (t.authority == "com.android.externalstorage.documents") {
@@ -193,7 +193,7 @@ object Drift {
         }
 
     /**
-     * The core writes into Download/Drift (it needs a real path); with a picked folder each finished file
+     * The core writes into Download/DriftX (it needs a real path); with a picked folder each finished file
      * then moves there through the storage framework. One local copy; a file handle from Kotlin would
      * avoid it (later).
      */
@@ -208,7 +208,7 @@ object Drift {
             f.delete()
             doc
         }
-        r.exceptionOrNull()?.let { android.util.Log.w("Drift", "move to picked folder failed; kept in Download/Drift", it) }
+        r.exceptionOrNull()?.let { android.util.Log.w("Drift", "move to picked folder failed; kept in Download/DriftX", it) }
         main.post { done(r.getOrNull()) }
     }.start()
 
@@ -261,7 +261,7 @@ object Drift {
 
     fun respond(t: Transfer, accept: Boolean, always: Boolean = false, automatic: Boolean = false) {
         if (accept && !VisibleService.ensure(app)) {
-            if (!automatic) notice = Notice("Open Drift to accept", "Android couldn't start background sharing.")
+            if (!automatic) notice = Notice("Open DriftX to accept", "Android couldn't start background sharing.")
             return
         }
         cmd("respond", "share" to t.share, "accept" to accept)
@@ -277,7 +277,7 @@ object Drift {
      */
     private fun checkForUpdate() = Thread {
         runCatching {
-            val c = java.net.URL("https://api.github.com/repos/dan-el-7/drift/releases/latest").openConnection() as java.net.HttpURLConnection
+            val c = java.net.URL("https://api.github.com/repos/IaemTary/DriftX/releases/latest").openConnection() as java.net.HttpURLConnection
             c.connectTimeout = 8_000; c.readTimeout = 8_000
             c.setRequestProperty("Accept", "application/vnd.github+json")
             val rel = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
@@ -286,7 +286,7 @@ object Drift {
             val apk = rel.optJSONArray("assets").items { it }.firstOrNull { it.optString("name").endsWith(".apk") }
                 ?.optString("browser_download_url") ?: return@runCatching
             if (newer(latest, ours)) main.post {
-                notice = Notice("Drift $latest is available", "You have $ours. Update now, or keep this version for now.", lasting = true,
+                notice = Notice("DriftX $latest is available", "You have $ours. Update now, or keep this version for now.", lasting = true,
                     action = "Update" to {
                         notice = null
                         runCatching { app.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(apk)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
@@ -368,13 +368,13 @@ object Drift {
             val dir = File(app.cacheDir, "logs").apply { mkdirs() }
             val out = File(dir, "drift-phone.log")
             src.copyTo(out, overwrite = true)
-            val uri = androidx.core.content.FileProvider.getUriForFile(ctx, "app.drift.logs", out)
+            val uri = androidx.core.content.FileProvider.getUriForFile(ctx, "app.driftx.logs", out)
             val send = Intent(Intent.ACTION_SEND)
                 .setType("text/plain")
                 .putExtra(Intent.EXTRA_STREAM, uri)
-                .putExtra(Intent.EXTRA_SUBJECT, "Drift log")
+                .putExtra(Intent.EXTRA_SUBJECT, "DriftX log")
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            ctx.startActivity(Intent.createChooser(send, "Share Drift log").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            ctx.startActivity(Intent.createChooser(send, "Share DriftX log").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }.onFailure { notice = Notice("Couldn't share the log", it.message) }
     }
 
@@ -397,7 +397,7 @@ object Drift {
     fun send(device: Device) {
         val box = outbox ?: return
         if (!VisibleService.ensure(app)) {
-            notice = Notice("Couldn't start sharing", "Keep Drift open and try again.")
+            notice = Notice("Couldn't start sharing", "Keep DriftX open and try again.")
             return
         }
         outbox = null
@@ -426,7 +426,7 @@ object Drift {
             pendingSends.remove(pending)
             pending.release()
             VisibleService.transferChanged()
-            notice = Notice("Couldn't read ${if (box.uris.size == 1) "the file" else "those files"}", "The app that shared it didn't let Drift open it. Try sharing again, or pick it with Send.")
+            notice = Notice("Couldn't read ${if (box.uris.size == 1) "the file" else "those files"}", "The app that shared it didn't let DriftX open it. Try sharing again, or pick it with Send.")
             return
         }
         cmd("send", "device" to device.id, "paths" to paths, "texts" to texts)

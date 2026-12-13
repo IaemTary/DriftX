@@ -1,4 +1,4 @@
-package app.drift
+package app.driftx
 
 import android.app.NotificationChannel
 import android.app.NotificationManager

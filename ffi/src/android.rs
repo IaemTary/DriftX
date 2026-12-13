@@ -1,4 +1,4 @@
-//! JNI entry points for the Android companion (`app.drift.Core`), over the same JSON protocol.
+//! JNI entry points for the Android companion (`app.driftx.Core`), over the same JSON protocol.
 //!
 //! ```kotlin
 //! external fun start(config: String): Long   // events arrive on onEvent(json) (core thread)
@@ -38,7 +38,7 @@ unsafe extern "C" fn on_event(json: *const u8, len: usize, user: isize) {
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_app_drift_Core_start<'l>(mut env: JNIEnv<'l>, this: JObject<'l>, config: JString<'l>) -> jlong {
+pub extern "system" fn Java_app_driftx_Core_start<'l>(mut env: JNIEnv<'l>, this: JObject<'l>, config: JString<'l>) -> jlong {
     let Ok(cfg) = env.get_string(&config).map(String::from) else { return 0 };
     let (Ok(vm), Ok(target)) = (env.get_java_vm(), env.new_global_ref(this)) else { return 0 };
     let listener = Box::into_raw(Box::new(Listener { vm, target }));
@@ -52,7 +52,7 @@ pub extern "system" fn Java_app_drift_Core_start<'l>(mut env: JNIEnv<'l>, this: 
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_app_drift_Core_command<'l>(mut env: JNIEnv<'l>, _this: JObject<'l>, handle: jlong, json: JString<'l>) -> jint {
+pub extern "system" fn Java_app_driftx_Core_command<'l>(mut env: JNIEnv<'l>, _this: JObject<'l>, handle: jlong, json: JString<'l>) -> jint {
     if handle == 0 {
         return -2;
     }
@@ -63,7 +63,7 @@ pub extern "system" fn Java_app_drift_Core_command<'l>(mut env: JNIEnv<'l>, _thi
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_app_drift_Core_stop<'l>(_env: JNIEnv<'l>, _this: JObject<'l>, handle: jlong) {
+pub extern "system" fn Java_app_driftx_Core_stop<'l>(_env: JNIEnv<'l>, _this: JObject<'l>, handle: jlong) {
     if handle == 0 {
         return;
     }

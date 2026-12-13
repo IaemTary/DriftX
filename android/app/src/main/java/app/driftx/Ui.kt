@@ -1,4 +1,4 @@
-package app.drift
+package app.driftx
 
 import android.app.DownloadManager
 import android.content.ClipData
@@ -246,7 +246,7 @@ fun DriftUi() {
             Stage(r, dark, base, stageY, Modifier.fillMaxSize())
             Column(Modifier.fillMaxSize().systemBarsPadding()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    T("drift", 17.sp, weight = 600, tracking = (-0.02).em)
+                    T("driftx", 17.sp, weight = 600, tracking = (-0.02).em)
                     // Blitz unlocked for this transfer: a small bolt pops in beside the wordmark
                     if (r is Route.Xfer && r.t.share in Blitz.unlocked) {
                         Spacer(Modifier.width(6.dp))
@@ -595,7 +595,7 @@ private fun SettingsSheet(close: () -> Unit, onPage: (Boolean) -> Unit) {
                 }
                 T(when (Drift.visibility) {
                     Visibility.TenMinutes -> "Everyone nearby, for 10 minutes."
-                    Visibility.Always -> "Everyone nearby, while Drift is open."
+                    Visibility.Always -> "Everyone nearby, while DriftX is open."
                     Visibility.Hidden -> "Nobody. You can still send."
                 }, 12.sp, p.g1)
             }
@@ -604,7 +604,7 @@ private fun SettingsSheet(close: () -> Unit, onPage: (Boolean) -> Unit) {
             }
             Setting("Saving to", Drift.saveLabel, null, chevron = true) { pickFolder.launch(Drift.saveTree) }
             if (Drift.saveTree != null)
-                T("Use Download/Drift", 13.sp, p.g1, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { Drift.saveInto(null) }.padding(vertical = 4.dp))
+                T("Use Download/DriftX", 13.sp, p.g1, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { Drift.saveInto(null) }.padding(vertical = 4.dp))
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 T("Look", 13.sp, p.g1)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -620,10 +620,13 @@ private fun SettingsSheet(close: () -> Unit, onPage: (Boolean) -> Unit) {
             }
             Setting("Trusted devices", if (Drift.trusted.isEmpty()) "None yet" else Drift.trusted.joinToString(", ") { it.name }, null, chevron = true) { page = "trusted" }
             val version = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "" }
-            Row(Modifier.padding(top = 6.dp, bottom = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-                T("Drift $version", 12.sp, p.g1, mono = true, tracking = 0.04.em)
-                T("  ·  ", 12.sp, p.g2)
-                T("Share log", 12.sp, p.g1, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { Drift.shareLog(ctx) }.padding(vertical = 6.dp))
+            Column(Modifier.padding(top = 6.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    T("DriftX $version", 12.sp, p.g1, mono = true, tracking = 0.04.em)
+                    T("  ·  ", 12.sp, p.g2)
+                    T("Share log", 12.sp, p.g1, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { Drift.shareLog(ctx) }.padding(vertical = 6.dp))
+                }
+                T("DriftX by IaemTary  ·  based on Drift by dan-el-7", 12.sp, p.g2)
             }
         } else {
             if (Drift.trusted.isEmpty()) T("None yet", 17.sp, weight = 500)

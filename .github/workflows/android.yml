@@ -31,7 +31,7 @@ jobs:
 
     - name: Build release APK
       working-directory: android
-      run: ./gradlew assembleRelease --no-daemon
+      run: bash ./gradlew assembleRelease --no-daemon
 
     - name: Name the APK
       run: cp android/app/build/outputs/apk/release/app-release.apk DriftX.apk

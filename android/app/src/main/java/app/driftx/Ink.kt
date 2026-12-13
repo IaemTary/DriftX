@@ -1,4 +1,4 @@
-package app.drift
+package app.driftx
 
 import android.graphics.BlendMode
 import android.graphics.ColorMatrixColorFilter

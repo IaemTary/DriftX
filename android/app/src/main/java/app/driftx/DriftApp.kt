@@ -1,4 +1,4 @@
-package app.drift
+package app.driftx
 
 import android.app.Activity
 import android.app.Application

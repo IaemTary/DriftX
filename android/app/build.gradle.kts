@@ -6,14 +6,14 @@ plugins {
 }
 
 android {
-    namespace = "app.drift"
+    namespace = "app.driftx"
     compileSdk = 37
     defaultConfig {
-        applicationId = "app.drift"
+        applicationId = "app.driftx"
         minSdk = 31 // RenderEffect (Ink's blur + threshold)
         targetSdk = 37
-        versionCode = 9
-        versionName = "0.2.8"
+        versionCode = 10
+        versionName = "1.0"
         ndk { abiFilters += "arm64-v8a" }
     }
     buildTypes {

@@ -1,4 +1,4 @@
-package app.drift
+package app.driftx
 
 import android.Manifest
 import android.content.Intent
