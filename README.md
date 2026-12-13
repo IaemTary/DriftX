@@ -1,6 +1,6 @@
 # DriftX
 
-Quick Share for Windows, made to be quick.
+Quick Share for Android & Windows, made to be quick.
 
 [![Build Status](https://github.com/IaemTary/DriftX/actions/workflows/android.yml/badge.svg)](https://github.com/IaemTary/DriftX/actions)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
