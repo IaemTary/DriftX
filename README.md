@@ -5,11 +5,16 @@ Quick Share for Windows, made to be quick.
 [![Build Status](https://github.com/IaemTary/DriftX/actions/workflows/android.yml/badge.svg)](https://github.com/IaemTary/DriftX/actions)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
-> Fork of [dan-el-7/drift](https://github.com/dan-el-7/drift), with UI tweaks for the Android app.
-
 DriftX sends files between your PC and any Android phone using Google's Quick Share protocol, so it works with the share sheet you already have. When both sides run Drift, it skips your Wi-Fi network and opens a direct link between the two devices instead, which in the original author's tests runs at whatever the radio can carry (50–60 MB/s on 5 GHz).
 
 <p align="center"><img src="docs/drift.png" alt="Drift on Windows (choosing a device, receiving over a direct link) and on Android" width="900"></p>
+
+
+## What's different in DriftX
+
+- UI Adjustment: Removed the white flashy background when transfer is complete, now stays black (white hurts the eyes dawg)
+- Selection : Ability to Select Folders (picking files one by one is a lot of work dawg)
+
 
 ## Get it
 
