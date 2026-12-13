@@ -1,0 +1,54 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ "main" ]
+    tags: [ "v*" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+
+    - uses: actions/setup-java@v4
+      with:
+        java-version: '17'
+        distribution: 'temurin'
+
+    - name: Rust target for phones
+      run: rustup target add aarch64-linux-android
+
+    - name: Install cargo-ndk
+      run: cargo install cargo-ndk --locked
+
+    - name: Accept Android SDK licenses
+      run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true
+
+    - name: Build release APK
+      working-directory: android
+      run: ./gradlew assembleRelease --no-daemon
+
+    - name: Name the APK
+      run: cp android/app/build/outputs/apk/release/app-release.apk DriftX.apk
+
+    - uses: actions/upload-artifact@v4
+      with:
+        name: DriftX
+        path: DriftX.apk
+        compression-level: 0
+
+    - name: Publish release
+      if: startsWith(github.ref, 'refs/tags/v')
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+          gh release upload "$GITHUB_REF_NAME" DriftX.apk --clobber
+        else
+          gh release create "$GITHUB_REF_NAME" DriftX.apk --title "DriftX $GITHUB_REF_NAME" --generate-notes
+        fi

@@ -220,8 +220,9 @@ fun DriftUi() {
             else -> {}
         }
     }
-    // Done: the ink floods the screen and the UI on top inverts with it (as on the desktop)
-    val flood by animateFloatAsState(if (r is Route.Done && r.t.state == TState.Done) 1f else 0f, settle(), label = "flood")
+    // Done: the ink floods the screen and the UI on top inverts with it (as on the desktop).
+    // Not in dark mode: flooding a black screen white is painful, so it stays dark there.
+    val flood by animateFloatAsState(if (r is Route.Done && r.t.state == TState.Done && !dark) 1f else 0f, settle(), label = "flood")
     val inv = if (dark) LightPal else DarkPal
     val p = Palette(
         lerp(base.bg, inv.bg, flood), lerp(base.fg, inv.fg, flood),
@@ -287,7 +288,7 @@ private fun Stage(r: Route, dark: Boolean, base: Palette, cy: Float, modifier: M
     val peer by animateFloatAsState(if (r is Route.Request || r is Route.Xfer) 1f else 0f, drop(), label = "peer")
     val ring by animateFloatAsState(if (r is Route.Xfer && r.t.state == TState.Xfer) 1f else 0f, settle(), label = "ring")
     val prog by animateFloatAsState(t?.progress ?: 0f, settle(), label = "progress")
-    val puffK by animateFloatAsState(if (r is Route.Done && r.t.state == TState.Done) 1f else 0f, puff(), label = "puff")
+    val puffK by animateFloatAsState(if (r is Route.Done && r.t.state == TState.Done && !dark) 1f else 0f, puff(), label = "puff")
     val nodes = mutableListOf<Float>()
     for (d in Drift.devices) key(d.id) {
         val a = remember { Animatable(0f) }
