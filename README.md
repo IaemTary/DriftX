@@ -11,17 +11,10 @@ DriftX sends files between your PC and any Android phone using Google's Quick Sh
 
 <p align="center"><img src="docs/drift.png" alt="Drift on Windows (choosing a device, receiving over a direct link) and on Android" width="900"></p>
 
-## What's different in this fork
-
-- **Dark mode stays dark when a transfer finishes.** The original floods the whole screen white after a file is sent or received, which is painful in dark mode. Here the screen stays dark and just shows the result. Light mode is unchanged.
-- **Android builds on GitHub Actions.** Every push builds the APK, and version tags publish it to [Releases](https://github.com/IaemTary/DriftX/releases).
-
 ## Get it
 
 - **Android 12 or newer (optional):** download `DriftX.apk` from [Releases](https://github.com/IaemTary/DriftX/releases/latest) and allow installs from your browser or file manager when asked. The app still shows up as **Drift** on your phone. You don't need it to receive from a phone, since stock Quick Share talks to Drift fine. It's what turns on the fast direct link.
 - **Windows 10 or 11 (64-bit):** this fork doesn't publish a Windows installer yet. You can build it from source (see below), or use the original's `Drift-win-Setup.exe` from [dan-el-7/drift Releases](https://github.com/dan-el-7/drift/releases/latest), which doesn't include this fork's changes. It isn't code-signed, so SmartScreen will warn you. Click **More info → Run anyway**.
-
-Every CI build is signed with a freshly generated key, and the app ID is the same as the original's (`app.drift`). To install a new build over an older one, or over the original Drift, uninstall the old version first.
 
 ## Using it
 
