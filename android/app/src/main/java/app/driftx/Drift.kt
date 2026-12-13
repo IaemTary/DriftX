@@ -392,6 +392,55 @@ object Drift {
     fun cancel(t: Transfer) = cmd("cancel", "share" to t.share)
     fun untrust(id: String) = cmd("untrust", "id" to id)
 
+    /**
+     * Walk a folder tree from OpenDocumentTree and return every file URI plus a relative
+     * path under the picked folder name (LocalSend-style: "Series/Season 1/ep01.mkv").
+     */
+    fun collectTree(treeUri: Uri): Pair<List<Uri>, List<String>> {
+        val uris = mutableListOf<Uri>()
+        val names = mutableListOf<String>()
+        val cr = app.contentResolver
+        val rootId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull() ?: return uris to names
+        val rootDoc = DocumentsContract.buildDocumentUriUsingTree(treeUri, rootId)
+        val rootName = runCatching {
+            cr.query(rootDoc, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            }
+        }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Folder"
+
+        fun walk(docId: String, prefix: String) {
+            val children = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, docId)
+            cr.query(
+                children,
+                arrayOf(
+                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    DocumentsContract.Document.COLUMN_MIME_TYPE,
+                ),
+                null, null, null,
+            )?.use { c ->
+                val iId = c.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val iName = c.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                val iMime = c.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                while (c.moveToNext()) {
+                    val id = c.getString(iId) ?: continue
+                    val name = c.getString(iName)?.takeIf { it.isNotBlank() } ?: continue
+                    if (name.startsWith(".")) continue
+                    val mime = c.getString(iMime)
+                    val rel = if (prefix.isEmpty()) name else "$prefix/$name"
+                    if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+                        walk(id, rel)
+                    } else {
+                        uris += DocumentsContract.buildDocumentUriUsingTree(treeUri, id)
+                        names += rel.replace('\\', '/')
+                    }
+                }
+            }
+        }
+        walk(rootId, rootName)
+        return uris to names
+    }
+
     /** Send what's in the outbox to a device. Content URIs become paths the core can open:
      *  a symlink named like the file, pointing at our open descriptor. */
     fun send(device: Device) {
@@ -406,15 +455,19 @@ object Drift {
         VisibleService.transferChanged()
         val dir = File(app.cacheDir, "send/${System.nanoTime()}").apply { mkdirs() }
         val paths = JSONArray()
-        for (uri in box.uris) {
+        val names = JSONArray()
+        for ((i, uri) in box.uris.withIndex()) {
             val pfd = runCatching { app.contentResolver.openFileDescriptor(uri, "r") }.getOrNull() ?: continue
             pending.fds += pfd
-            // the name comes from the other app: keep it a plain file name inside our folder
-            var name = (displayName(uri) ?: "file").replace('/', '_').replace('\\', '_').takeUnless { it == "." || it == ".." || it.isBlank() } ?: "file"
-            var link = File(dir, name)
-            var n = 1
-            while (link.exists()) link = File(dir, "${name.substringBeforeLast('.')} (${n++}).${name.substringAfterLast('.', "")}".trimEnd('.'))
-            runCatching { Os.symlink("/proc/self/fd/${pfd.fd}", link.absolutePath) }.onSuccess { paths.put(link.absolutePath) }
+            // Relative path for the protocol (folders); symlink stays a flat unique name the core can open.
+            val rel = box.names.getOrNull(i)?.takeIf { it.isNotBlank() }
+                ?: (displayName(uri) ?: "file")
+            val safeRel = rel.replace('\\', '/').trim('/').ifBlank { "file" }
+            val link = File(dir, "f$i")
+            runCatching { Os.symlink("/proc/self/fd/${pfd.fd}", link.absolutePath) }.onSuccess {
+                paths.put(link.absolutePath)
+                names.put(safeRel)
+            }
         }
         val texts = JSONArray()
         box.text?.let { texts.put(JSONObject().put("kind", if (it.startsWith("http://") || it.startsWith("https://")) "url" else "text").put("body", it)) }
@@ -429,7 +482,7 @@ object Drift {
             notice = Notice("Couldn't read ${if (box.uris.size == 1) "the file" else "those files"}", "The app that shared it didn't let DriftX open it. Try sharing again, or pick it with Send.")
             return
         }
-        cmd("send", "device" to device.id, "paths" to paths, "texts" to texts)
+        cmd("send", "device" to device.id, "paths" to paths, "names" to names, "texts" to texts)
     }
 
     /** A send handed to the core, until it shows up as a transfer. Each keeps its own descriptors, closed
@@ -456,8 +509,14 @@ object Drift {
     fun outboxTitle(): String {
         val box = outbox ?: return ""
         return when {
-            box.uris.size == 1 -> displayName(box.uris[0]) ?: "1 file"
-            box.uris.size > 1 -> "${box.uris.size} files"
+            box.uris.size == 1 -> {
+                val n = box.names.getOrNull(0)?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+                n ?: displayName(box.uris[0]) ?: "1 file"
+            }
+            box.uris.size > 1 -> {
+                val root = box.names.mapNotNull { it.substringBefore('/', missingDelimiterValue = "").takeIf { s -> s.isNotBlank() } }.toSet()
+                if (root.size == 1) "${root.first()} · ${box.uris.size} files" else "${box.uris.size} files"
+            }
             box.text != null && (box.text.startsWith("http://") || box.text.startsWith("https://")) -> "a link"
             else -> "some text"
         }
@@ -599,7 +658,7 @@ object Drift {
 }
 
 /** Files and/or text to send, waiting for a device. */
-data class Outbox(val uris: List<Uri>, val text: String?) {
+data class Outbox(val uris: List<Uri>, val text: String?, val names: List<String> = emptyList()) {
     val label: String
         get() = when {
             uris.size == 1 -> "1 file"

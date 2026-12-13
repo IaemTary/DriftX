@@ -244,13 +244,14 @@ pub async fn send(
     events: mpsc::UnboundedSender<SendEvent>,
     cancel: Option<Arc<tokio::sync::Notify>>,
 ) -> Result<()> {
-    send_items(device, paths, vec![], local, our_name, platform, health, allowed, pin_tx, events, cancel).await
+    send_items(device, paths, vec![], vec![], local, our_name, platform, health, allowed, pin_tx, events, cancel).await
 }
 
 /// `send`, plus links/text.
 pub async fn send_items(
     device: &NearbyDevice,
     paths: Vec<PathBuf>,
+    names: Vec<String>,
     texts: Vec<drift_core::send::OutgoingText>,
     local: LocalIdentity,
     our_name: &str,
@@ -312,7 +313,7 @@ pub async fn send_items(
                 c.peer_drift = device.drift;
                 c.bootstrap_lan = matches!(route, Route::Lan { .. });
                 let _ = pin_tx.send((c.pin(), route.clone()));
-                return drift_net::send::run_with(c, &local, paths, texts, platform, health, allowed, events, cancel).await;
+                return drift_net::send::run_with(c, &local, paths, names, texts, platform, health, allowed, events, cancel).await;
             }
             Err(e) => {
                 tracing::warn!(?route, "route failed: {e:#}");

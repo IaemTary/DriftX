@@ -63,6 +63,9 @@ enum Cmd {
     Send {
         device: String,
         paths: Vec<String>,
+        /// Optional display names (relative paths with `/`), parallel to `paths`.
+        #[serde(default)]
+        names: Vec<String>,
         #[serde(default)]
         texts: Vec<TextItem>,
     },
@@ -370,9 +373,9 @@ async fn run(mut cfg: drift_app::Config, mut cmds: mpsc::UnboundedReceiver<Cmd>,
                 }
             }
             Cmd::Scan { on: false } => _discovery = None,
-            Cmd::Send { device, paths, texts } => {
+            Cmd::Send { device, paths, names, texts } => {
                 _discovery = None; // the beacon and scanners must be off before connecting
-                send(&sh, &cfg.device_name, cfg.device_key.clone(), device, paths, texts);
+                send(&sh, &cfg.device_name, cfg.device_key.clone(), device, paths, names, texts);
             }
             Cmd::Respond { share, accept } => {
                 if let Some(d) = sh.decisions.lock().unwrap().remove(&share) {
@@ -681,13 +684,16 @@ async fn forward_nearby(mut rx: mpsc::UnboundedReceiver<NearbyEvent>, sh: Shared
     }
 }
 
-fn send(sh: &Shared, our_name: &str, device_key: Option<Arc<drift_core::trust::DeviceKey>>, device: String, paths: Vec<String>, texts: Vec<TextItem>) {
+fn send(sh: &Shared, our_name: &str, device_key: Option<Arc<drift_core::trust::DeviceKey>>, device: String, paths: Vec<String>, names: Vec<String>, texts: Vec<TextItem>) {
     let id = NEXT_SEND.fetch_add(1, Ordering::Relaxed);
     let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
     let files: Vec<Value> = paths
         .iter()
-        .map(|p| {
-            let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        .enumerate()
+        .map(|(i, p)| {
+            let name = names.get(i).filter(|n| !n.is_empty()).cloned().unwrap_or_else(|| {
+                p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+            });
             json!({ "name": name, "size": std::fs::metadata(p).map(|m| m.len()).unwrap_or(0) })
         })
         .collect();
@@ -728,8 +734,8 @@ fn send(sh: &Shared, our_name: &str, device_key: Option<Arc<drift_core::trust::D
             let local = drift_app::local_identity_with(drift_core::endpoint::random_endpoint_id(), device_key.clone());
             let health = sh.health.clone();
             let target = dev.clone();
-            let (paths, texts, our_name, allow) = (paths.clone(), texts.clone(), our_name.clone(), allowed.clone());
-            let fut = async move { nearby::send_items(&target, paths, texts, local, &our_name, drift_app::platform(), health, allow, pin_tx, ev_tx, Some(cancel)).await };
+            let (paths, names, texts, our_name, allow) = (paths.clone(), names.clone(), texts.clone(), our_name.clone(), allowed.clone());
+            let fut = async move { nearby::send_items(&target, paths, names, texts, local, &our_name, drift_app::platform(), health, allow, pin_tx, ev_tx, Some(cancel)).await };
             tokio::pin!(fut);
             let mut boot = "bluetooth";
             let mut throttle = Throttle::default();

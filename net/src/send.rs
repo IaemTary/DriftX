@@ -334,7 +334,7 @@ pub async fn run(
     events: mpsc::UnboundedSender<SendEvent>,
     cancel: Option<Arc<tokio::sync::Notify>>,
 ) -> Result<()> {
-    run_with(conn, local, paths, vec![], platform, health, allowed, events, cancel).await
+    run_with(conn, local, paths, vec![], vec![], platform, health, allowed, events, cancel).await
 }
 
 /// `run`, plus links/text to send alongside (or instead of) files.
@@ -342,6 +342,7 @@ pub async fn run_with(
     conn: ConnectedOut,
     local: &LocalIdentity,
     paths: Vec<PathBuf>,
+    names: Vec<String>,
     texts: Vec<drift_core::send::OutgoingText>,
     platform: Arc<dyn Platform>,
     health: Arc<Health>,
@@ -350,9 +351,11 @@ pub async fn run_with(
     cancel: Option<Arc<tokio::sync::Notify>>,
 ) -> Result<()> {
     let mut files = vec![];
-    for p in paths {
+    for (i, p) in paths.into_iter().enumerate() {
         let meta = tokio::fs::metadata(&p).await.with_context(|| format!("stat {}", p.display()))?;
-        let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into());
+        let name = names.get(i).filter(|n| !n.is_empty()).cloned().unwrap_or_else(|| {
+            p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into())
+        });
         let f = OutgoingFile::new(&name, meta.len() as i64, drift_core::send::mime_for(&name));
         files.push((p, f));
     }

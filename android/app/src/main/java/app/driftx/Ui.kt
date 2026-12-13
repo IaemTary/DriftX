@@ -385,8 +385,18 @@ private fun Panel(r: Route) {
 @Composable
 private fun Home() {
     val p = LocalPal.current
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+    val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) { Drift.outbox = Outbox(uris, null); Drift.scan(true) }
+    }
+    val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+        if (tree == null) return@rememberLauncherForActivityResult
+        val (uris, names) = Drift.collectTree(tree)
+        if (uris.isEmpty()) {
+            Drift.notice = Notice("Empty folder", "That folder has no files to send.")
+            return@rememberLauncherForActivityResult
+        }
+        Drift.outbox = Outbox(uris, null, names)
+        Drift.scan(true)
     }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Drift.visibility) { while (true) { now = System.currentTimeMillis(); delay(1000) } }
@@ -405,7 +415,8 @@ private fun Home() {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val next = when (Drift.visibility) { Visibility.TenMinutes -> Visibility.Always; Visibility.Always -> Visibility.Hidden; Visibility.Hidden -> Visibility.TenMinutes }
         Pill(when (Drift.visibility) { Visibility.TenMinutes -> "10 min"; Visibility.Always -> "Always"; Visibility.Hidden -> "Hidden" }) { Drift.show(next) }
-        Pill("Send", primary = true) { picker.launch(arrayOf("*/*")) }
+        Pill("Files") { pickFiles.launch(arrayOf("*/*")) }
+        Pill("Folder", primary = true) { pickFolder.launch(null) }
     }
 }
 
@@ -431,15 +442,27 @@ private fun Pick() {
     // as on the desktop: the devices are drops on the stage, named under each one; tap one to send
     T("Send ${Drift.outboxTitle()}", 22.sp, weight = 600, tracking = (-0.02).em, maxLines = 1)
     T(if (Drift.devices.isEmpty()) "Looking for nearby devices…" else "Choose a device", 13.sp, p.g1)
-    // more files while choosing a device: they join the ones already chosen
-    val more = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+    // more files/folders while choosing a device: they join the ones already chosen
+    val moreFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         val box = Drift.outbox
-        if (uris.isNotEmpty() && box != null && box.text == null) Drift.outbox = box.copy(uris = (box.uris + uris).distinct())
+        if (uris.isNotEmpty() && box != null && box.text == null) {
+            val pad = List(uris.size) { "" }
+            Drift.outbox = box.copy(uris = box.uris + uris, names = box.names + pad)
+        }
+    }
+    val moreFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+        val box = Drift.outbox
+        if (tree == null || box == null || box.text != null) return@rememberLauncherForActivityResult
+        val (uris, names) = Drift.collectTree(tree)
+        if (uris.isNotEmpty()) Drift.outbox = box.copy(uris = box.uris + uris, names = box.names + names)
     }
     Spacer(Modifier.height(10.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Pill("Cancel") { Drift.outbox = null; Drift.scan(false) }
-        if (Drift.outbox?.text == null) Pill("Add files") { more.launch(arrayOf("*/*")) }
+        if (Drift.outbox?.text == null) {
+            Pill("Add files") { moreFiles.launch(arrayOf("*/*")) }
+            Pill("Add folder") { moreFolder.launch(null) }
+        }
     }
 }
 
