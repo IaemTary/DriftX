@@ -356,7 +356,16 @@ pub async fn run_with(
         let name = names.get(i).filter(|n| !n.is_empty()).cloned().unwrap_or_else(|| {
             p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into())
         });
-        let f = OutgoingFile::new(&name, meta.len() as i64, drift_core::send::mime_for(&name));
+        // `names` carries a relative path ("Show/S1/01.mkv"): the last part is the file's name, the rest is the
+        // folder the receiver recreates (sent in the protocol's own `parent_folder` field, not inside the name).
+        let rel = name.replace('\\', "/");
+        let rel = rel.trim_matches('/');
+        let (folder, leaf) = match rel.rsplit_once('/') {
+            Some((d, n)) if !n.is_empty() => (d.to_string(), n.to_string()),
+            _ => (String::new(), rel.to_string()),
+        };
+        let leaf = if leaf.is_empty() { "file".to_string() } else { leaf };
+        let f = OutgoingFile::new(&leaf, meta.len() as i64, drift_core::send::mime_for(&leaf)).in_folder(&folder);
         files.push((p, f));
     }
     let total: u64 = files.iter().map(|(_, f)| f.size as u64).sum();

@@ -390,13 +390,14 @@ private fun Home() {
     }
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
         if (tree == null) return@rememberLauncherForActivityResult
-        val (uris, names) = Drift.collectTree(tree)
-        if (uris.isEmpty()) {
-            Drift.notice = Notice("Empty folder", "That folder has no files to send.")
-            return@rememberLauncherForActivityResult
+        Drift.readTree(tree) { uris, names ->
+            if (uris.isEmpty()) {
+                Drift.notice = Notice("Empty folder", "That folder has no files to send.")
+            } else {
+                Drift.outbox = Outbox(uris, null, names)
+                Drift.scan(true)
+            }
         }
-        Drift.outbox = Outbox(uris, null, names)
-        Drift.scan(true)
     }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Drift.visibility) { while (true) { now = System.currentTimeMillis(); delay(1000) } }
@@ -445,16 +446,14 @@ private fun Pick() {
     // more files/folders while choosing a device: they join the ones already chosen
     val moreFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         val box = Drift.outbox
-        if (uris.isNotEmpty() && box != null && box.text == null) {
-            val pad = List(uris.size) { "" }
-            Drift.outbox = box.copy(uris = box.uris + uris, names = box.names + pad)
-        }
+        if (uris.isNotEmpty() && box != null && box.text == null) Drift.outbox = box.plus(uris)
     }
     val moreFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
-        val box = Drift.outbox
-        if (tree == null || box == null || box.text != null) return@rememberLauncherForActivityResult
-        val (uris, names) = Drift.collectTree(tree)
-        if (uris.isNotEmpty()) Drift.outbox = box.copy(uris = box.uris + uris, names = box.names + names)
+        if (tree == null) return@rememberLauncherForActivityResult
+        Drift.readTree(tree) { uris, names ->
+            val box = Drift.outbox
+            if (uris.isNotEmpty() && box != null && box.text == null) Drift.outbox = box.plus(uris, names)
+        }
     }
     Spacer(Modifier.height(10.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

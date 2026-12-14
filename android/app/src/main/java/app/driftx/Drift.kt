@@ -201,16 +201,46 @@ object Drift {
         val r = runCatching {
             val f = File(path)
             val cr = app.contentResolver
-            val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+            var parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+            // a folder the sender had it in: recreate it inside the chosen folder (reusing one that's already there)
+            val rel = runCatching { f.parentFile!!.relativeTo(downloadDir).path }.getOrDefault("")
+            synchronized(treeLock) {
+                for (part in rel.split('/').filter { it.isNotEmpty() && it != "." }) parent = childDir(tree, parent, part)
+            }
             val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(f.extension.lowercase()) ?: "application/octet-stream"
             val doc = DocumentsContract.createDocument(cr, parent, mime, f.name) ?: error("couldn't create ${f.name}")
             cr.openOutputStream(doc)!!.use { out -> f.inputStream().use { it.copyTo(out, 1 shl 20) } }
             f.delete()
+            // tidy the folders the core made, once they're empty
+            var d = f.parentFile
+            while (d != null && d != downloadDir && d.delete()) d = d.parentFile
             doc
         }
         r.exceptionOrNull()?.let { android.util.Log.w("Drift", "move to picked folder failed; kept in Download/DriftX", it) }
         main.post { done(r.getOrNull()) }
     }.start()
+
+    /** Files finish on separate threads: two making the same folder at once would get "Show" and "Show (1)". */
+    private val treeLock = Any()
+
+    /** The folder called `name` inside `parent` in the chosen tree (made if it isn't there yet). */
+    private fun childDir(tree: Uri, parent: Uri, name: String): Uri {
+        val cr = app.contentResolver
+        val kids = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getDocumentId(parent))
+        val cols = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+        )
+        cr.query(kids, cols, null, null, null)?.use { c ->
+            while (c.moveToNext()) {
+                if (c.getString(1) == name && c.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) {
+                    return DocumentsContract.buildDocumentUriUsingTree(tree, c.getString(0))
+                }
+            }
+        }
+        return DocumentsContract.createDocument(cr, parent, DocumentsContract.Document.MIME_TYPE_DIR, name) ?: error("couldn't create folder $name")
+    }
 
     private fun cmd(c: String, vararg kv: Pair<String, Any?>) {
         val o = JSONObject().put("c", c)
@@ -441,6 +471,12 @@ object Drift {
         return uris to names
     }
 
+    /** `collectTree` off the main thread (a big folder takes a while to list); `done` runs back on it. */
+    fun readTree(tree: Uri, done: (List<Uri>, List<String>) -> Unit) = Thread {
+        val (uris, names) = runCatching { collectTree(tree) }.getOrDefault(emptyList<Uri>() to emptyList<String>())
+        main.post { done(uris, names) }
+    }.start()
+
     /** Send what's in the outbox to a device. Content URIs become paths the core can open:
      *  a symlink named like the file, pointing at our open descriptor. */
     fun send(device: Device) {
@@ -460,9 +496,10 @@ object Drift {
             val pfd = runCatching { app.contentResolver.openFileDescriptor(uri, "r") }.getOrNull() ?: continue
             pending.fds += pfd
             // Relative path for the protocol (folders); symlink stays a flat unique name the core can open.
-            val rel = box.names.getOrNull(i)?.takeIf { it.isNotBlank() }
-                ?: (displayName(uri) ?: "file")
-            val safeRel = rel.replace('\\', '/').trim('/').ifBlank { "file" }
+            val given = box.names.getOrNull(i)?.takeIf { it.isNotBlank() }
+            // a picked folder keeps its folders; a plain file stays one name (the other app chose it)
+            val rel = given ?: (displayName(uri) ?: "file").replace('/', '_').replace('\\', '_')
+            val safeRel = rel.replace('\\', '/').split('/').filter { it.isNotBlank() && it != "." && it != ".." }.joinToString("/").ifBlank { "file" }
             val link = File(dir, "f$i")
             runCatching { Os.symlink("/proc/self/fd/${pfd.fd}", link.absolutePath) }.onSuccess {
                 paths.put(link.absolutePath)
@@ -659,6 +696,15 @@ object Drift {
 
 /** Files and/or text to send, waiting for a device. */
 data class Outbox(val uris: List<Uri>, val text: String?, val names: List<String> = emptyList()) {
+    /** More items join at the end, skipping ones already here. `names` stays lined up with `uris`
+     *  ("" = a plain file under its own name), so a folder added after loose files keeps the right names. */
+    fun plus(more: List<Uri>, moreNames: List<String>? = null): Outbox {
+        val have = uris.toHashSet()
+        val fresh = more.withIndex().filter { (_, u) -> u !in have }
+        val padded = names + List((uris.size - names.size).coerceAtLeast(0)) { "" }
+        return copy(uris = uris + fresh.map { it.value }, names = padded + fresh.map { moreNames?.getOrNull(it.index) ?: "" })
+    }
+
     val label: String
         get() = when {
             uris.size == 1 -> "1 file"

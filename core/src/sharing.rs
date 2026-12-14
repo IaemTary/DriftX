@@ -22,6 +22,27 @@ pub struct IncomingFile {
     pub name: String,
     pub size: i64,
     pub mime_type: String,
+    /// The folder the sender had it in ("Series/S1"), already made safe by `clean_folder`. Empty for none.
+    pub parent_folder: String,
+}
+
+/// A folder path from the sender made safe to create under our download folder: split on both kinds of
+/// slash, drop empty, "." and ".." parts, replace the characters Windows refuses, and keep it shallow.
+/// Empty when nothing usable is left (the file then lands in the download folder itself).
+pub fn clean_folder(raw: &str) -> String {
+    raw.split(['/', '\\'])
+        .map(|part| {
+            let cleaned: String = part
+                .chars()
+                .map(|c| if c.is_control() || r#"<>:"|?*"#.contains(c) { '_' } else { c })
+                .take(120)
+                .collect();
+            cleaned.trim().trim_matches('.').trim().to_string()
+        })
+        .filter(|p| !p.is_empty())
+        .take(24)
+        .collect::<Vec<_>>()
+        .join("/")
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -395,6 +416,7 @@ impl ReceiveSession {
                         name: f.name.clone().unwrap_or_else(|| "file".into()),
                         size: f.size.unwrap_or(0),
                         mime_type: f.mime_type.clone().unwrap_or_default(),
+                        parent_folder: clean_folder(f.parent_folder.as_deref().unwrap_or("")),
                     })
                     .collect();
                 let texts: Vec<IncomingText> = intro
@@ -505,6 +527,53 @@ mod tests {
                 _ => None,
             })
             .collect()
+    }
+
+    fn intro_in_folder(id: i64, name: &str, folder: &str) -> Vec<nc::OfflineFrame> {
+        phone_sharing(sh::V1Frame {
+            r#type: Some(sh::v1_frame::FrameType::Introduction as i32),
+            introduction: Some(sh::IntroductionFrame {
+                file_metadata: vec![sh::FileMetadata {
+                    payload_id: Some(id),
+                    name: Some(name.into()),
+                    size: Some(3),
+                    parent_folder: Some(folder.into()),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        })
+    }
+
+    #[test]
+    fn folder_arrives_with_the_file_and_is_made_safe() {
+        let mut s = ReceiveSession::new();
+        let a = feed(&mut s, intro_in_folder(7, "e1.mkv", "Show/S1"));
+        assert!(matches!(&a[..], [Action::Event(Event::Introduction { files, .. })] if files[0].parent_folder == "Show/S1"));
+
+        let mut s = ReceiveSession::new();
+        let a = feed(&mut s, intro_in_folder(7, "x", "../../etc"));
+        assert!(matches!(&a[..], [Action::Event(Event::Introduction { files, .. })] if files[0].parent_folder == "etc"));
+
+        // a file with no folder says nothing
+        let mut s = ReceiveSession::new();
+        let a = feed(&mut s, intro(&[(7, "a.jpg", 5)], &[]));
+        assert!(matches!(&a[..], [Action::Event(Event::Introduction { files, .. })] if files[0].parent_folder.is_empty()));
+    }
+
+    #[test]
+    fn clean_folder_keeps_real_folders_and_drops_the_dangerous_parts() {
+        assert_eq!(clean_folder("Series/S1"), "Series/S1");
+        assert_eq!(clean_folder("Series\\S1"), "Series/S1");
+        assert_eq!(clean_folder("../../etc/passwd"), "etc/passwd");
+        assert_eq!(clean_folder("/abs/path/"), "abs/path");
+        assert_eq!(clean_folder("a//b/./c"), "a/b/c");
+        assert_eq!(clean_folder("C:\\Users\\x"), "C_/Users/x");
+        assert_eq!(clean_folder("a<b>"), "a_b_");
+        assert_eq!(clean_folder(".."), "");
+        assert_eq!(clean_folder(""), "");
+        assert_eq!(clean_folder(&"d/".repeat(40)).split('/').count(), 24, "depth is capped");
     }
 
     #[test]

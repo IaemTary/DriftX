@@ -19,11 +19,19 @@ pub struct OutgoingFile {
     pub name: String,
     pub size: i64,
     pub mime_type: String,
+    /// The folder the file sits in on our side ("Series/S1"; empty for none). The receiver recreates it.
+    pub parent_folder: String,
 }
 
 impl OutgoingFile {
     pub fn new(name: &str, size: i64, mime_type: &str) -> Self {
-        Self { payload_id: random_id(), name: name.to_owned(), size, mime_type: mime_type.to_owned() }
+        Self { payload_id: random_id(), name: name.to_owned(), size, mime_type: mime_type.to_owned(), parent_folder: String::new() }
+    }
+
+    /// Say which folder this file sits in ("Series/S1", with `/` between levels).
+    pub fn in_folder(mut self, folder: &str) -> Self {
+        self.parent_folder = folder.to_owned();
+        self
     }
 }
 
@@ -218,6 +226,7 @@ impl SendSession {
                                 size: Some(f.size),
                                 mime_type: Some(f.mime_type.clone()),
                                 id: Some(random_id()),
+                                parent_folder: (!f.parent_folder.is_empty()).then(|| f.parent_folder.clone()),
                                 ..Default::default()
                             })
                             .collect(),
@@ -374,6 +383,23 @@ mod tests {
         let fm = &intro.file_metadata[0];
         assert_eq!((fm.name.as_deref(), fm.size, fm.payload_id), (Some("pic.jpg"), Some(1234), Some(id)));
         assert_eq!(fm.r#type, Some(sh::file_metadata::Type::Image as i32));
+    }
+
+    #[test]
+    fn introduction_carries_the_folder() {
+        use sh::v1_frame::FrameType as T;
+        let mut s = SendSession::new(vec![
+            OutgoingFile::new("e1.mkv", 10, "video/x-matroska").in_folder("Show/S1"),
+            OutgoingFile::new("loose.txt", 1, "text/plain"),
+        ]);
+        s.start();
+        feed(&mut s, from_phone(typed(T::PairedKeyEncryption)));
+        let a = feed(&mut s, from_phone(typed(T::PairedKeyResult)));
+        let Action::Send(frame) = &a[0] else { panic!() };
+        let body = frame.v1.clone().unwrap().payload_transfer.unwrap().payload_chunk.unwrap().body.unwrap();
+        let intro = sh::Frame::decode(body.as_slice()).unwrap().v1.unwrap().introduction.unwrap();
+        assert_eq!(intro.file_metadata[0].parent_folder.as_deref(), Some("Show/S1"));
+        assert_eq!(intro.file_metadata[1].parent_folder, None, "a file outside any folder says nothing");
     }
 
     #[test]

@@ -281,7 +281,7 @@ async fn links_and_text_arrive() {
     let sender = tokio::spawn(async move {
         let info = EndpointInfo::new_visible("Test PC", DeviceType::Laptop).encode();
         let conn = drift_net::send::connect(a, &tx_local, &info, &drift_net::send::default_offer()).await.expect("connect");
-        drift_net::send::run_with(conn, &tx_local, vec![f], texts, Arc::new(NoPlatform), Arc::new(Health::default()), None, sev_tx, None).await
+        drift_net::send::run_with(conn, &tx_local, vec![f], vec![], texts, Arc::new(NoPlatform), Arc::new(Health::default()), None, sev_tx, None).await
     });
     let (mut got, mut completed, mut announced) = (None, false, 0);
     let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
@@ -367,4 +367,95 @@ async fn stock_senders_are_not_trusted() {
     let (r_key, r_drift, _s_key, _rid, _sid) = trust_session(false).await;
     assert!(!r_drift, "no Drift tag");
     assert_eq!(r_key, None, "no device key from a stock sender");
+}
+
+/// Run one share; `accept` decides on the receiver. Returns (sender events, receiver events).
+async fn share_named(files: Vec<PathBuf>, names: Vec<String>, out: PathBuf, accept: bool) -> (Vec<SendEvent>, Vec<ReceiveEvent>) {
+    let (a, b) = tokio::io::duplex(1 << 20);
+    let rx_local = ident(b"RECV");
+    let tx_local = ident(b"SEND");
+
+    let (rev_tx, mut rev_rx) = mpsc::unbounded_channel();
+    let receiver = tokio::spawn(async move {
+        let conn = drift_net::accept(b, &rx_local).await.expect("accept");
+        drift_net::receive::run(conn, &rx_local, &recv_cfg(out), Arc::new(NoPlatform), rev_tx).await
+    });
+
+    let (sev_tx, mut sev_rx) = mpsc::unbounded_channel();
+    let sender = tokio::spawn(async move {
+        let info = EndpointInfo::new_visible("Test PC", DeviceType::Laptop).encode();
+        let offer = drift_net::send::default_offer();
+        let conn = drift_net::send::connect(a, &tx_local, &info, &offer).await.expect("connect");
+        drift_net::send::run_with(conn, &tx_local, files, names, vec![], Arc::new(NoPlatform), Arc::new(Health::default()), None, sev_tx, None).await
+    });
+
+    let mut r_events = vec![];
+    let mut s_events = vec![];
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+    let (mut r_open, mut s_open) = (true, true);
+    while r_open || s_open {
+        tokio::select! {
+            _ = tokio::time::sleep_until(deadline) => panic!("share timed out; sender {s_events:?}"),
+            ev = rev_rx.recv(), if r_open => match ev {
+                Some(ReceiveEvent::Request { decision, .. }) => { let _ = decision.send(accept); }
+                Some(ev) => r_events.push(ev),
+                None => r_open = false,
+            },
+            ev = sev_rx.recv(), if s_open => match ev {
+                Some(ev) => s_events.push(ev),
+                None => s_open = false,
+            },
+        }
+    }
+    let _ = sender.await.unwrap();
+    let _ = receiver.await.unwrap();
+    (s_events, r_events)
+}
+
+
+/// Every file under `base`, as `a/b/c.txt`, sorted.
+fn layout(base: &std::path::Path) -> Vec<String> {
+    fn walk(d: &std::path::Path, base: &std::path::Path, acc: &mut Vec<String>) {
+        for e in std::fs::read_dir(d).unwrap() {
+            let p = e.unwrap().path();
+            if p.is_dir() { walk(&p, base, acc) } else { acc.push(p.strip_prefix(base).unwrap().to_string_lossy().replace('\\', "/")) }
+        }
+    }
+    let mut acc = vec![];
+    walk(base, base, &mut acc);
+    acc.sort();
+    acc
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_picked_folder_arrives_with_its_subfolders() {
+    let src = tmpdir("fsrc");
+    let out = tmpdir("fout");
+    let (a, b, c) = (src.join("f0"), src.join("f1"), src.join("f2"));
+    std::fs::write(&a, b"season one ep one").unwrap();
+    std::fs::write(&b, b"season two ep one").unwrap();
+    std::fs::write(&c, b"a loose file").unwrap();
+    // the same file name in two season folders, as in a real series, plus one file with no folder
+    let names = vec!["Show/S1/01.mkv".to_string(), "Show/S2/01.mkv".to_string(), "".to_string()];
+    let (_s, r) = share_named(vec![a, b, c], names, out.clone(), true).await;
+    assert!(r.iter().any(|e| matches!(e, ReceiveEvent::Completed)));
+    // the empty name falls back to the source file's own name ("f2")
+    assert_eq!(layout(&out), vec!["Show/S1/01.mkv", "Show/S2/01.mkv", "f2"]);
+    assert_eq!(std::fs::read(out.join("Show/S1/01.mkv")).unwrap(), b"season one ep one");
+    assert_eq!(std::fs::read(out.join("Show/S2/01.mkv")).unwrap(), b"season two ep one");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_hostile_folder_cannot_leave_the_download_folder() {
+    let src = tmpdir("hsrc");
+    let root = tmpdir("hroot");
+    let out = root.join("downloads");
+    std::fs::create_dir_all(&out).unwrap();
+    let a = src.join("f0");
+    std::fs::write(&a, b"nope").unwrap();
+    let names = vec!["../../evil/x.txt".to_string()];
+    let (_s, r) = share_named(vec![a], names, out.clone(), true).await;
+    assert!(r.iter().any(|e| matches!(e, ReceiveEvent::Completed)));
+    assert_eq!(layout(&out), vec!["evil/x.txt"], "the file stays inside the download folder");
+    assert_eq!(layout(&root), vec!["downloads/evil/x.txt"], "nothing was written next to it");
 }

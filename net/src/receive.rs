@@ -84,6 +84,12 @@ struct OpenFile {
     started: Instant,
 }
 
+/// Where a file goes: the download folder plus the folder the sender had it in. The core already cleaned
+/// the folder; it's cleaned again here because this is where it touches the disk.
+fn folder_dir(base: &Path, parent_folder: &str) -> PathBuf {
+    parent_folder.split('/').filter(|c| !c.is_empty()).fold(base.to_path_buf(), |p, c| p.join(sanitize(c)))
+}
+
 fn sanitize(name: &str) -> String {
     let base = name.rsplit(['/', '\\']).next().unwrap_or(name);
     let cleaned: String = base.chars().map(|c| if c.is_control() || r#"<>:"|?*"#.contains(c) { '_' } else { c }).collect();
@@ -301,8 +307,9 @@ pub async fn run(
                         let _ = events.send(ReceiveEvent::Request { peer: peer.name(), pin: pin.clone(), files, texts, drift: peer_drift, peer_key: session.peer_key().cloned(), decision: tx });
                     }
                     Action::FileOpen(f) => {
-                        tokio::fs::create_dir_all(&cfg.download_dir).await?;
-                        let dest = unique_path(&cfg.download_dir, &sanitize(&f.name));
+                        let dir = folder_dir(&cfg.download_dir, &f.parent_folder);
+                        tokio::fs::create_dir_all(&dir).await?;
+                        let dest = unique_path(&dir, &sanitize(&f.name));
                         let part = PathBuf::from(format!("{}.part", dest.display()));
                         let file = tokio::fs::File::create(&part).await.with_context(|| format!("create {}", part.display()))?;
                         crate::stats::reset();
