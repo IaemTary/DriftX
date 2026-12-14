@@ -14,7 +14,15 @@ android {
         targetSdk = 37
         versionCode = 10
         versionName = "1.0"
-        ndk { abiFilters += "arm64-v8a" }
+    }
+    // one APK per CPU type (so a download is only as big as it needs to be), plus a universal one with both
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a")
+            isUniversalApk = true
+        }
     }
     buildTypes {
         release {
@@ -57,7 +65,7 @@ val cargoNdk = tasks.register<Exec>("cargoNdk") {
     environment("CARGO_ENCODED_RUSTFLAGS", listOf("--cfg", "aes_armv8", "--remap-path-prefix=$home=~", "--remap-path-prefix=${repo.absolutePath}=.").joinToString("\u001f"))
     val release = gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
     commandLine(
-        listOf("cargo", "ndk", "-t", "arm64-v8a", "-P", "31", "-o", "android/app/src/main/jniLibs", "build", "-p", "drift-ffi")
+        listOf("cargo", "ndk", "-t", "arm64-v8a", "-t", "armeabi-v7a", "-P", "31", "-o", "android/app/src/main/jniLibs", "build", "-p", "drift-ffi")
             + if (release) listOf("--release") else listOf("--profile", "android-dev")
     )
 }

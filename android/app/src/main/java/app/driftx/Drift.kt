@@ -313,7 +313,9 @@ object Drift {
             val rel = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
             val latest = rel.optString("tag_name").removePrefix("v")
             val ours = app.packageManager.getPackageInfo(app.packageName, 0).versionName ?: return@runCatching
-            val apk = rel.optJSONArray("assets").items { it }.firstOrNull { it.optString("name").endsWith(".apk") }
+            val apks = rel.optJSONArray("assets").items { it }.filter { it.optString("name").endsWith(".apk") }
+            val abi = android.os.Build.SUPPORTED_ABIS.firstOrNull().orEmpty()
+            val apk = (apks.firstOrNull { it.optString("name").contains(abi) } ?: apks.firstOrNull { it.optString("name").contains("universal") } ?: apks.firstOrNull())
                 ?.optString("browser_download_url") ?: return@runCatching
             if (newer(latest, ours)) main.post {
                 notice = Notice("DriftX $latest is available", "You have $ours. Update now, or keep this version for now.", lasting = true,
