@@ -46,7 +46,13 @@ class Transfer(
     var peer by mutableStateOf(peer)
     var pin by mutableStateOf(pin)
     var trusted by mutableStateOf(trusted)
-    var state by mutableStateOf(TState.Request)
+    private var stateValue by mutableStateOf(TState.Request)
+    var state: TState
+        get() = stateValue
+        set(v) {
+            stateValue = v
+            if (v == TState.Done || v == TState.Failed || v == TState.Cancelled) History.add(this)
+        }
     var done by mutableLongStateOf(0L)
     var total by mutableLongStateOf(files.sumOf { it.size })
     var bps by mutableFloatStateOf(0f)

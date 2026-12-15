@@ -23,6 +23,13 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -45,6 +52,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -191,6 +199,8 @@ private sealed interface Route {
 private val dismissed = mutableStateListOf<Long>()
 /** Transfers sent to the background (Hide, or back): they keep running; home shows them as chips. */
 private val hidden = mutableStateListOf<Long>()
+private var appsOpen by mutableStateOf(false)
+private var historyOpen by mutableStateOf(false)
 private val finished = setOf(TState.Done, TState.Failed, TState.Declined, TState.Cancelled)
 
 private fun route(): Route {
@@ -246,7 +256,7 @@ fun DriftUi() {
             Stage(r, dark, base, stageY, Modifier.fillMaxSize())
             Column(Modifier.fillMaxSize().systemBarsPadding()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    T("driftx", 17.sp, weight = 600, tracking = (-0.02).em)
+                    T("𝐃𝐑𝐈𝐅𝐓 𝐗", 17.sp, weight = 600, tracking = 0.05.em)
                     // Blitz unlocked for this transfer: a small bolt pops in beside the wordmark
                     if (r is Route.Xfer && r.t.share in Blitz.unlocked) {
                         Spacer(Modifier.width(6.dp))
@@ -269,8 +279,16 @@ fun DriftUi() {
                 ) { Box(Modifier.backPeek(panelPeek)) { Panel(it) } }
             }
             val sheetPeek = rememberBackPeek(settings && !trustedOpen) { settings = false }
+            val appsPeek = rememberBackPeek(appsOpen) { appsOpen = false }
+            val historyPeek = rememberBackPeek(historyOpen) { historyOpen = false }
             AnimatedVisibility(settings, enter = fadeIn(tween(250)) + slideInVertically(settle()) { 60 }, exit = fadeOut(tween(200))) {
                 Box(Modifier.backPeek(sheetPeek)) { SettingsSheet({ settings = false }) { trustedOpen = it } }
+            }
+            AnimatedVisibility(appsOpen, enter = fadeIn(tween(250)) + slideInVertically(settle()) { 60 }, exit = fadeOut(tween(200))) {
+                Box(Modifier.backPeek(appsPeek)) { AppsSheet { appsOpen = false } }
+            }
+            AnimatedVisibility(historyOpen, enter = fadeIn(tween(250)) + slideInVertically(settle()) { 60 }, exit = fadeOut(tween(200))) {
+                Box(Modifier.backPeek(historyPeek)) { HistorySheet { historyOpen = false } }
             }
             NoticeCard()
         }
@@ -371,7 +389,7 @@ private fun StageLabels(r: Route, m: StageModel, peerName: String?, base: Palett
 
 @Composable
 private fun Panel(r: Route) {
-    Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 28.dp, top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 80.dp, top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         when (r) {
             Route.Home -> Home()
             Route.Pick -> Pick()
@@ -386,6 +404,10 @@ private fun Panel(r: Route) {
 private fun Home() {
     val p = LocalPal.current
     val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) { Drift.outbox = Outbox(uris, null); Drift.scan(true) }
+    }
+    // the system's own gallery grid: photos and videos with thumbnails, tick as many as you like
+    val pickMedia = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
         if (uris.isNotEmpty()) { Drift.outbox = Outbox(uris, null); Drift.scan(true) }
     }
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
@@ -415,9 +437,20 @@ private fun Home() {
     Spacer(Modifier.height(14.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val next = when (Drift.visibility) { Visibility.TenMinutes -> Visibility.Always; Visibility.Always -> Visibility.Hidden; Visibility.Hidden -> Visibility.TenMinutes }
-        Pill(when (Drift.visibility) { Visibility.TenMinutes -> "10 min"; Visibility.Always -> "Always"; Visibility.Hidden -> "Hidden" }) { Drift.show(next) }
-        Pill("Files") { pickFiles.launch(arrayOf("*/*")) }
-        Pill("Folder", primary = true) { pickFolder.launch(null) }
+        val w = Modifier.width(96.dp)
+        Pill(when (Drift.visibility) { Visibility.TenMinutes -> "10 min"; Visibility.Always -> "Always"; Visibility.Hidden -> "Hidden" }, modifier = w) { Drift.show(next) }
+        Pill("Files", modifier = w) { pickFiles.launch(arrayOf("*/*")) }
+        Pill("Folder", primary = true, modifier = w) { pickFolder.launch(null) }
+    }
+    Spacer(Modifier.height(2.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val w = Modifier.width(96.dp)
+        // a quiet text link, not a pill, so it isn't mistaken for the buttons that choose what to send
+        Box(w.clip(RoundedCornerShape(50)).clickable { historyOpen = true }.padding(vertical = 11.dp), contentAlignment = Alignment.CenterStart) {
+            T("History ›", 14.sp, p.g1, weight = 500)
+        }
+        Pill("Media", modifier = w) { pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
+        Pill("Apps", modifier = w) { appsOpen = true }
     }
 }
 
@@ -543,13 +576,22 @@ private fun Done(t: Transfer) {
     T((if (t.incoming) "From " else "To ") + t.peer, 13.sp, p.g1, maxLines = 1)
     T(head, 28.sp, weight = 600, tracking = (-0.03).em)
     T(if (t.state == TState.Done && t.incoming && t.files.isNotEmpty()) "${t.title} · ${Drift.saveLabel}" else t.text ?: t.title, 13.sp, p.g1, maxLines = 3)
+    if ((t.state == TState.Failed || t.state == TState.Cancelled) && t.files.isNotEmpty()) FileResults(t)
     Spacer(Modifier.height(14.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Pill("Done") { dismissed += t.share }
         // a send that failed: back to choosing a device, with the same files
         val again = t.sent
+        // only part went through: offer to send just what's left instead of everything again
+        val res = t.results()
+        val rest = if (again != null && res.size == again.uris.size && res.any { it == FileResult.OK } && res.any { it != FileResult.OK }) {
+            val left = res.indices.filter { res[it] != FileResult.OK }
+            Outbox(left.map { again.uris[it] }, null, left.map { again.names.getOrNull(it) ?: "" })
+        } else null
+        if (rest != null && !t.incoming && (t.state == TState.Failed || t.state == TState.Cancelled))
+            Pill("Send the rest", primary = true, tight = true) { dismissed += t.share; Drift.outbox = rest; Drift.scan(true) }
         if (t.state == TState.Failed && !t.incoming && again != null)
-            Pill("Try again", primary = true) { dismissed += t.share; Drift.outbox = again; Drift.scan(true) }
+            Pill("Try again", primary = rest == null, tight = rest != null) { dismissed += t.share; Drift.outbox = again; Drift.scan(true) }
         if (t.state == TState.Done && t.incoming) {
             val text = t.text
             when {
@@ -811,5 +853,173 @@ private fun InfoMark(c: Color) {
         if (stem.value > 0f) drawLine(c, Offset(cx, top), Offset(cx, top + (bottom - top) * stem.value), w, StrokeCap.Round)
         val breath = 1f + 0.12f * kotlin.math.sin(time * 2.2f) * dot.value
         if (dot.value > 0f) drawCircle(c, 1.2.dp.toPx() * dot.value * breath, Offset(cx, size.height * 0.30f - (1 - dot.value) * 6.dp.toPx()))
+    }
+}
+
+
+// ------------------------------------------------------------------ apps
+
+/** An installed app as its APK files: one, or a base plus splits (what a Play bundle installs from). */
+private class AppEntry(val label: String, val pkg: String, val apks: List<java.io.File>)
+
+private fun installedApps(ctx: Context): List<AppEntry> {
+    val pm = ctx.packageManager
+    val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+    return pm.queryIntentActivities(launcher, 0).mapNotNull { ri ->
+        val ai = ri.activityInfo?.applicationInfo ?: return@mapNotNull null
+        val paths = listOf(ai.sourceDir) + (ai.splitSourceDirs?.toList() ?: emptyList())
+        val apks = paths.map { java.io.File(it) }.filter { it.isFile && it.canRead() }
+        if (apks.isEmpty()) null else AppEntry(ri.loadLabel(pm).toString(), ai.packageName, apks)
+    }.distinctBy { it.pkg }.sortedBy { it.label.lowercase() }
+}
+
+private fun appIcon(ctx: Context, pkg: String): ImageBitmap {
+    val d = ctx.packageManager.getApplicationIcon(pkg)
+    val bmp = android.graphics.Bitmap.createBitmap(96, 96, android.graphics.Bitmap.Config.ARGB_8888)
+    d.setBounds(0, 0, 96, 96)
+    d.draw(android.graphics.Canvas(bmp))
+    return bmp.asImageBitmap()
+}
+
+private fun fileSafe(s: String): String = s.map { if (it in "/\\:*?\"<>|") '_' else it }.joinToString("").trim().ifBlank { "app" }
+
+@Composable
+private fun AppsSheet(close: () -> Unit) {
+    val p = LocalPal.current
+    val ctx = LocalContext.current
+    val apps by produceState<List<AppEntry>?>(null) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { installedApps(ctx) }.getOrDefault(emptyList()) }
+    }
+    val picked = remember { mutableStateListOf<String>() }
+    Column(Modifier.fillMaxSize().background(p.bg).systemBarsPadding().padding(start = 20.dp, end = 20.dp)) {
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            T("Apps", 17.sp, weight = 600, tracking = (-0.02).em)
+            Spacer(Modifier.weight(1f))
+            T("Close", 13.sp, p.g1, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { close() }.padding(8.dp))
+        }
+        val list = apps
+        if (list == null) {
+            T("Loading…", 13.sp, p.g1, modifier = Modifier.padding(top = 24.dp))
+        } else {
+            LazyColumn(Modifier.weight(1f).padding(top = 8.dp)) {
+                items(list, key = { it.pkg }) { a ->
+                    val on = a.pkg in picked
+                    val icon by produceState<ImageBitmap?>(null, a.pkg) {
+                        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { appIcon(ctx, a.pkg) }.getOrNull() }
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                            .clickable { if (on) picked.remove(a.pkg) else picked.add(a.pkg) }
+                            .padding(vertical = 8.dp, horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.size(40.dp)) { icon?.let { Image(it, null, Modifier.size(40.dp)) } }
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            T(a.label, 15.sp, weight = 500, maxLines = 1)
+                            T(size(a.apks.sumOf { it.length() }) + (if (a.apks.size > 1) " · ${a.apks.size} parts" else ""), 12.sp, p.g1, maxLines = 1)
+                        }
+                        T(if (on) "●" else "○", 18.sp, if (on) p.fg else p.g2)
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Pill(
+                    if (picked.isEmpty()) "Pick apps to send" else "Send ${picked.size} app${if (picked.size == 1) "" else "s"}",
+                    primary = picked.isNotEmpty(),
+                ) {
+                    if (picked.isEmpty()) return@Pill
+                    val uris = ArrayList<Uri>()
+                    val names = ArrayList<String>()
+                    for (a in list) if (a.pkg in picked) {
+                        val label = fileSafe(a.label)
+                        for (f in a.apks) {
+                            uris += Uri.fromFile(f)
+                            // a plain app is one .apk; a bundle goes as a folder of its parts
+                            names += if (a.apks.size == 1) "$label.apk" else "$label/${f.name}"
+                        }
+                    }
+                    Drift.outbox = Outbox(uris, null, names)
+                    Drift.scan(true)
+                    close()
+                }
+            }
+        }
+    }
+}
+
+
+// ------------------------------------------------------------------ results and history
+
+/** After a transfer that didn't finish: how many went through, and each file's fate. */
+@Composable
+private fun FileResults(t: Transfer) {
+    val p = LocalPal.current
+    val res = t.results()
+    T("${res.count { it == FileResult.OK }} of ${t.files.size} ${if (t.incoming) "received" else "sent"}", 13.sp, p.fg, weight = 500)
+    Column(Modifier.heightIn(max = 200.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+        t.files.forEachIndexed { i, f ->
+            val r = res.getOrElse(i) { FileResult.NOT_SENT }
+            val mark = when (r) { FileResult.OK -> "✓"; FileResult.CUT_OFF -> "✗"; else -> "○" }
+            val note = when (r) {
+                FileResult.OK -> ""
+                FileResult.CUT_OFF -> " · cut off"
+                else -> if (t.incoming) " · not received" else " · not sent"
+            }
+            T("$mark  ${f.name}$note", 13.sp, if (r == FileResult.OK) p.g1 else p.fg, maxLines = 1)
+        }
+    }
+}
+
+private fun stamp(time: Long): String =
+    java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale.getDefault()).format(java.util.Date(time))
+
+@Composable
+private fun HistorySheet(close: () -> Unit) {
+    val p = LocalPal.current
+    var open by remember { mutableStateOf<Long?>(null) }
+    Column(Modifier.fillMaxSize().background(p.bg).systemBarsPadding().padding(start = 20.dp, end = 20.dp)) {
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            T("History", 17.sp, weight = 600, tracking = (-0.02).em)
+            Spacer(Modifier.weight(1f))
+            if (History.items.isNotEmpty()) {
+                T("Clear", 13.sp, p.g1, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { History.clear(); open = null }.padding(8.dp))
+            }
+            T("Close", 13.sp, p.g1, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { close() }.padding(8.dp))
+        }
+        if (History.items.isEmpty()) {
+            T("Nothing yet. What you send and receive shows up here.", 13.sp, p.g1, modifier = Modifier.padding(top = 24.dp))
+        } else {
+            LazyColumn(Modifier.weight(1f).padding(top = 8.dp, bottom = 16.dp)) {
+                items(History.items.reversed(), key = { "${it.time}-${it.title}-${it.incoming}" }) { h ->
+                    val isOpen = open == h.time
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                            .clickable { open = if (isOpen) null else h.time }
+                            .padding(vertical = 10.dp, horizontal = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        T(h.title, 15.sp, weight = 500, maxLines = 1)
+                        T("${if (h.incoming) "From" else "To"} ${h.peer} · ${size(h.total)} · ${stamp(h.time)}", 12.sp, p.g1, maxLines = 1)
+                        val what = when (h.state) {
+                            "Done" -> if (h.incoming) "Received" else "Sent"
+                            "Cancelled" -> "Cancelled"
+                            else -> "Didn't go through"
+                        }
+                        T(
+                            if (h.state != "Done" && h.count > 0) "$what · ${h.okCount} of ${h.count}" else what,
+                            12.sp, if (h.state == "Done") p.g1 else p.fg, maxLines = 1,
+                        )
+                        if (isOpen) {
+                            for (f in h.files) {
+                                val mark = when (f.result) { FileResult.OK -> "✓"; FileResult.CUT_OFF -> "✗"; else -> "○" }
+                                T("$mark  ${f.name}", 12.sp, if (f.result == FileResult.OK) p.g1 else p.fg, maxLines = 1)
+                            }
+                            if (h.count > h.files.size) T("+ ${h.count - h.files.size} more", 12.sp, p.g1)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
