@@ -134,7 +134,6 @@ object Drift {
             ?.takeIf { u -> app.contentResolver.persistedUriPermissions.any { it.uri == u && it.isWritePermission } }
         val c = Core { e -> main.post { onEvent(e) } }
         core = c
-        checkForUpdate()
         multicast = (app.getSystemService(Context.WIFI_SERVICE) as WifiManager)
             .createMulticastLock("drift-mdns").apply { setReferenceCounted(false); acquire() }
         downloadDir.mkdirs()
@@ -308,32 +307,6 @@ object Drift {
     }
 
     /**
-     * Is there a newer Drift on GitHub? Looks once per launch; if so, says so and lets the user decide.
-     * Update opens the APK's download in the browser and Android's installer takes it from there.
-     */
-    private fun checkForUpdate() = Thread {
-        runCatching {
-            val c = java.net.URL("https://api.github.com/repos/IaemTary/DriftX/releases/latest").openConnection() as java.net.HttpURLConnection
-            c.connectTimeout = 8_000; c.readTimeout = 8_000
-            c.setRequestProperty("Accept", "application/vnd.github+json")
-            val rel = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
-            val latest = rel.optString("tag_name").removePrefix("v")
-            val ours = app.packageManager.getPackageInfo(app.packageName, 0).versionName ?: return@runCatching
-            val apks = rel.optJSONArray("assets").items { it }.filter { it.optString("name").endsWith(".apk") }
-            val abi = android.os.Build.SUPPORTED_ABIS.firstOrNull().orEmpty()
-            val apk = (apks.firstOrNull { it.optString("name").contains(abi) } ?: apks.firstOrNull { it.optString("name").contains("universal") } ?: apks.firstOrNull())
-                ?.optString("browser_download_url") ?: return@runCatching
-            if (newer(latest, ours)) main.post {
-                notice = Notice("DriftX $latest is available", "You have $ours. Update now, or keep this version for now.", lasting = true,
-                    action = "Update" to {
-                        notice = null
-                        runCatching { app.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(apk)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                    })
-            }
-        }
-    }.start()
-
-    /**
      * A transfer still on Bluetooth 35 s after it started moving (and big enough to matter): say why
      * once, with the fix. Usually the phone's Wi-Fi is off (Wi-Fi Direct goes with it) or its hotspot
      * is on (this phone can't run a hotspot and a Wi-Fi Direct group at once).
@@ -417,15 +390,6 @@ object Drift {
     }
 
     /** "0.2.10" > "0.2.9": compared number by number. */
-    private fun newer(a: String, b: String): Boolean {
-        val x = a.split('.').map { it.toIntOrNull() ?: 0 }
-        val y = b.split('.').map { it.toIntOrNull() ?: 0 }
-        for (i in 0 until maxOf(x.size, y.size)) {
-            val d = x.getOrElse(i) { 0 } - y.getOrElse(i) { 0 }
-            if (d != 0) return d > 0
-        }
-        return false
-    }
 
     fun cancel(t: Transfer) = cmd("cancel", "share" to t.share)
     fun untrust(id: String) = cmd("untrust", "id" to id)
