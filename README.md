@@ -13,7 +13,7 @@ DriftX sends files between your PC and any Android phone using Google's Quick Sh
 ## What's different in DriftX
 
 - UI Adjustment: Removed the white flashy background when transfer is complete, now stays black (white hurts the eyes dawg)
-- Selection : Ability to Select Folders (I mean comeon, why wasn't this there in the first place?)
+- Selection : Ability to Select Folders (I mean comeon, why wasn't this there in the first place?), Media from Gallery, & Installed Apps
 
 
 ## Get it
