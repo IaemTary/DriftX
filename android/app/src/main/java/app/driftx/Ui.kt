@@ -30,6 +30,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -201,6 +203,7 @@ private val dismissed = mutableStateListOf<Long>()
 private val hidden = mutableStateListOf<Long>()
 private var appsOpen by mutableStateOf(false)
 private var historyOpen by mutableStateOf(false)
+private var updatePopup by mutableStateOf(false)
 private val finished = setOf(TState.Done, TState.Failed, TState.Declined, TState.Cancelled)
 
 private fun route(): Route {
@@ -266,6 +269,7 @@ fun DriftUi() {
                     StatusLine(r)
                     T(if (settings) "Close" else "Settings", 13.sp, p.g1, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { settings = !settings }.padding(8.dp))
                 }
+                if (r == Route.Home && Updater.showBanner) UpdateBar { updatePopup = true }
                 Spacer(Modifier.fillMaxWidth().weight(1f).onGloballyPositioned { c ->
                     stageY = c.positionInRoot().y + c.size.height / 2f
                 })
@@ -281,6 +285,7 @@ fun DriftUi() {
             val sheetPeek = rememberBackPeek(settings && !trustedOpen) { settings = false }
             val appsPeek = rememberBackPeek(appsOpen) { appsOpen = false }
             val historyPeek = rememberBackPeek(historyOpen) { historyOpen = false }
+            val updatePeek = rememberBackPeek(updatePopup) { updatePopup = false }
             AnimatedVisibility(settings, enter = fadeIn(tween(250)) + slideInVertically(settle()) { 60 }, exit = fadeOut(tween(200))) {
                 Box(Modifier.backPeek(sheetPeek)) { SettingsSheet({ settings = false }) { trustedOpen = it } }
             }
@@ -289,6 +294,9 @@ fun DriftUi() {
             }
             AnimatedVisibility(historyOpen, enter = fadeIn(tween(250)) + slideInVertically(settle()) { 60 }, exit = fadeOut(tween(200))) {
                 Box(Modifier.backPeek(historyPeek)) { HistorySheet { historyOpen = false } }
+            }
+            AnimatedVisibility(updatePopup && Updater.info != null, enter = fadeIn(tween(200)), exit = fadeOut(tween(160))) {
+                Box(Modifier.backPeek(updatePeek)) { UpdateSheet { updatePopup = false } }
             }
             NoticeCard()
         }
@@ -1018,6 +1026,107 @@ private fun HistorySheet(close: () -> Unit) {
                             if (h.count > h.files.size) T("+ ${h.count - h.files.size} more", 12.sp, p.g1)
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+
+// ------------------------------------------------------------------ app updates
+
+private fun updateStatus(): String = when (Updater.phase) {
+    Updater.Phase.Downloading -> "Downloading ${(Updater.progress * 100).toInt()}%"
+    Updater.Phase.Ready -> "Ready to install"
+    Updater.Phase.Failed -> Updater.problem ?: "Download failed"
+    else -> "Update available"
+}
+
+/** The progress line under the banner and in the popup. */
+@Composable
+private fun UpdateLine(progress: Float, modifier: Modifier = Modifier) {
+    val p = LocalPal.current
+    Box(modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(50)).background(p.fg.copy(alpha = 0.12f))) {
+        Box(Modifier.fillMaxWidth(progress.coerceIn(0.02f, 1f)).height(3.dp).background(p.fg))
+    }
+}
+
+/** Home only: a newer version is out. i = release notes, Skip = never offer this version again, x = hide until the app is opened fresh. */
+@Composable
+private fun UpdateBar(openNotes: () -> Unit) {
+    val p = LocalPal.current
+    val i = Updater.info ?: return
+    val phase = Updater.phase
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(RoundedCornerShape(18.dp))
+            .background(p.fg.copy(alpha = 0.08f)).padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.weight(1f)) {
+                T("DriftX ${i.version} · ${size(i.size)}", 13.sp, weight = 600, maxLines = 1)
+                T(updateStatus(), 12.sp, p.g1, maxLines = 1)
+            }
+            Box(
+                Modifier.size(28.dp).clip(RoundedCornerShape(50)).background(p.fg.copy(alpha = 0.14f)).clickable { openNotes() },
+                contentAlignment = Alignment.Center,
+            ) { T("i", 13.sp, weight = 700) }
+            if (phase == Updater.Phase.Available) {
+                T("Skip", 13.sp, p.g1, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { Updater.skip() }.padding(horizontal = 10.dp, vertical = 8.dp))
+            }
+            when (phase) {
+                Updater.Phase.Available -> Pill("Update", primary = true, tight = true) { Updater.download() }
+                Updater.Phase.Failed -> Pill("Retry", primary = true, tight = true) { Updater.download() }
+                Updater.Phase.Ready -> Pill("Install", primary = true, tight = true) { Updater.install() }
+                else -> {}
+            }
+            T("×", 22.sp, p.g1, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { Updater.dismiss() }.padding(horizontal = 10.dp, vertical = 2.dp))
+        }
+        if (phase == Updater.Phase.Downloading) UpdateLine(Updater.progress, Modifier.padding(end = 8.dp))
+    }
+}
+
+/** The release notes from GitHub, with Dismiss on the left, Update on the right, and a cross that closes it while a download carries on. */
+@Composable
+private fun UpdateSheet(close: () -> Unit) {
+    val p = LocalPal.current
+    val i = Updater.info ?: return
+    val phase = Updater.phase
+    Box(
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { close() }
+            .systemBarsPadding().padding(24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))
+                .background(p.fg.copy(alpha = 0.10f).compositeOver(p.bg))
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f)) {
+                    T("Release notes", 17.sp, weight = 600, tracking = (-0.02).em)
+                    T("DriftX ${i.version} · ${size(i.size)}", 12.sp, p.g1)
+                }
+                T("×", 24.sp, p.g1, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { close() }.padding(horizontal = 10.dp))
+            }
+            Column(Modifier.heightIn(max = 320.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                T(releaseNotesText(i.notes), 13.sp, p.g1)
+            }
+            when (phase) {
+                Updater.Phase.Downloading -> { UpdateLine(Updater.progress); T(updateStatus(), 12.sp, p.g1) }
+                Updater.Phase.Failed -> T(Updater.problem ?: "Download failed", 12.sp, p.fg)
+                else -> {}
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Pill("Dismiss", modifier = Modifier.weight(1f)) { close() }
+                when (phase) {
+                    Updater.Phase.Ready -> Pill("Install", primary = true, modifier = Modifier.weight(1f)) { Updater.install() }
+                    Updater.Phase.Downloading -> Pill("Downloading…", modifier = Modifier.weight(1f)) {}
+                    Updater.Phase.Failed -> Pill("Try again", primary = true, modifier = Modifier.weight(1f)) { Updater.download() }
+                    else -> Pill("Update", primary = true, modifier = Modifier.weight(1f)) { Updater.download() }
                 }
             }
         }

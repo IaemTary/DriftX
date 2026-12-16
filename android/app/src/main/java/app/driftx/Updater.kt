@@ -47,6 +47,19 @@ fun pickApk(names: List<String>, abis: List<String>): String? {
     for (abi in abis) apks.firstOrNull { it.contains(abi) }?.let { return it }
     return apks.firstOrNull { it.contains("universal") } ?: apks.firstOrNull()
 }
+
+/** GitHub release text (markdown) as plain, readable lines. */
+fun releaseNotesText(md: String): String {
+    val lines = md.replace("\r", "").lines().map { raw ->
+        var l = raw.trimEnd()
+        l = l.replace(Regex("^#{1,6}\\s*"), "")
+        l = l.replace(Regex("^\\s*[-*]\\s+"), "\u2022 ")
+        l = l.replace(Regex("\\[([^\\]]*)\\]\\([^)]*\\)"), "$1")
+        l.replace("**", "").replace("`", "")
+    }
+    val out = lines.joinToString("\n").replace(Regex("\n{3,}"), "\n\n").trim()
+    return out.ifBlank { "No release notes were written for this version." }
+}
 // </logic>
 
 /** The newest release on GitHub, with the APK that suits this phone. */
@@ -169,7 +182,6 @@ object Updater {
             }
             reconcile(fromBroadcast = false)
             if (manual) outcome = Outcome.Found
-            else if (got.version != skipped && phase == Phase.Available) announce(got)
         } else {
             if (phase == Phase.Available || phase == Phase.Idle) {
                 info = null
@@ -177,14 +189,6 @@ object Updater {
             }
             if (manual) outcome = Outcome.UpToDate
         }
-    }
-
-    /** The basic way to say so, until the Home banner takes over. */
-    private fun announce(i: UpdateInfo) {
-        Drift.notice = Notice(
-            "DriftX ${i.version} is available", "${size(i.size)} · you have $current", lasting = true,
-            action = "Update" to { Drift.notice = null; download() },
-        )
     }
 
     /** Skip this version: no banner for it again. A newer one still shows. */
@@ -220,7 +224,6 @@ object Updater {
             progress = 0f
             problem = null
             phase = Phase.Downloading
-            Drift.notice = Notice("Downloading DriftX ${i.version}", "It installs when it's done. Progress is in your notifications.")
             poll(id)
         } catch (e: Throwable) {
             failDownload("Couldn't start the download")
@@ -300,7 +303,6 @@ object Updater {
         if (phase == Phase.Failed) return
         phase = Phase.Failed
         problem = why
-        Drift.notice = Notice("Update download failed", "$why. You can try again.")
     }
 
     /** Opens Android's installer on the downloaded APK (asking first for the "install unknown apps" permission). */
