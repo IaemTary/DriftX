@@ -690,6 +690,30 @@ private fun SettingsSheet(close: () -> Unit, onPage: (Boolean) -> Unit) {
                 Drift.notice = Notice("Wi-Fi Direct reset", "The next PC that connects asks you once.")
             }
             Setting("Trusted devices", if (Drift.trusted.isEmpty()) "None yet" else Drift.trusted.joinToString(", ") { it.name }, null, chevron = true) { page = "trusted" }
+            // Manual check: Found opens release notes; UpToDate / Error use the same notice strip as other settings.
+            var wantCheckResult by remember { mutableStateOf(false) }
+            LaunchedEffect(Updater.outcome, Updater.checking) {
+                if (!wantCheckResult || Updater.checking) return@LaunchedEffect
+                when (Updater.outcome) {
+                    Updater.Outcome.Found -> {
+                        wantCheckResult = false
+                        updatePopup = true
+                    }
+                    Updater.Outcome.UpToDate -> {
+                        wantCheckResult = false
+                        Drift.notice = Notice("You're up to date", "DriftX v${Updater.current} is the latest release.")
+                    }
+                    Updater.Outcome.Error -> {
+                        wantCheckResult = false
+                        Drift.notice = Notice("Couldn't check for updates", "Check that you're online and try again.")
+                    }
+                    null -> { }
+                }
+            }
+            Setting("Check for updates", updateCheckLabel(), null, chevron = true) {
+                wantCheckResult = true
+                Updater.check(true)
+            }
             val version = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "" }
             Column(Modifier.padding(top = 6.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1039,6 +1063,15 @@ private fun updateStatus(): String = when (Updater.phase) {
     Updater.Phase.Ready -> "Ready to install"
     Updater.Phase.Failed -> Updater.problem ?: "Download failed"
     else -> "Update available"
+}
+
+/** What the Settings row says about the last check. */
+private fun updateCheckLabel(): String = when {
+    Updater.checking -> "Checking…"
+    Updater.outcome == Updater.Outcome.UpToDate -> "You're up to date"
+    Updater.outcome == Updater.Outcome.Error -> "Couldn't check. Are you online?"
+    Updater.outcome == Updater.Outcome.Found -> "Update found"
+    else -> "v${Updater.current}"
 }
 
 /** The progress line under the banner and in the popup. */
