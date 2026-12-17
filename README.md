@@ -22,9 +22,11 @@ DriftX sends files between your PC and any Android phone using Google's Quick Sh
 
 ## What's different in Drift X
 
-- UI Adjustment: Removed the white flashy background when transfer is complete, now stays black (white hurts the eyes dawg)
-- Selection : Ability to Select & send Folders (I mean comeon, why wasn't this there in the first place?), Media from Gallery, & Installed Apps
-- 32bit Support for budget phones
+- **UI Adjustment:** Removed the white flashy background when a transfer completes - it stays black (white hurts the eyes dawg).
+- **Better Selection:** Send **Folders**, **Media from Gallery**, and **Installed Apps** (why wasn't this there in the first place?)
+- **Visibility reliability:** Re-announces presence when returning Home or after Done, so nearby devices show up without toggling visibility again.
+- **Updater:** with release notes popup and manual check in Settings.
+- **32-bit support:** Works on budget phones (`armeabi-v7a`).
 
 ## Get it
 
