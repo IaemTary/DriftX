@@ -1114,46 +1114,35 @@ private fun AppsSheet(close: () -> Unit) {
                                         }
                                     }
                                 }
+                                val byPkg = currentList.associateBy { it.pkg }
+                                val appDir = java.io.File(ctx.cacheDir, "apps").apply { mkdirs() }
+                                val packedItems = selectedPkgs.map { pkg ->
+                                    kotlinx.coroutines.async(kotlinx.coroutines.Dispatchers.IO) {
+                                        val a = byPkg[pkg] ?: return@async emptyList()
+                                        val label = fileSafe(a.label)
+                                        if (a.apks.size == 1) {
+                                            listOf(Triple(Uri.fromFile(a.apks[0]), "$label.apk", "app|${a.pkg}|$label"))
+                                        } else {
+                                            val zip = java.io.File(appDir, "$label.apks")
+                                            val need = a.apks.sumOf { it.length() } + a.apks.size * 4096L + 65536L
+                                            val ok = if (zip.exists() && zip.length() > 0L) true else {
+                                                if (appDir.usableSpace > need + 16_000_000L) {
+                                                    runCatching { packApksStore(a.apks, zip) }.isSuccess && zip.exists() && zip.length() > 0L
+                                                } else false
+                                            }
+                                            if (ok) {
+                                                listOf(Triple(Uri.fromFile(zip), "$label.apks", "app|${a.pkg}|$label"))
+                                            } else {
+                                                // storage too tight or packing failed: stream parts straight from /data/app (zero copy)
+                                                a.apks.map { f -> Triple(Uri.fromFile(f), "$label/${f.name}", "app|${a.pkg}|$label") }
+                                            }
+                                        }
+                                    }
+                                }.awaitAll().flatten()
                                 val uris = ArrayList<Uri>()
                                 val names = ArrayList<String>()
                                 val kinds = ArrayList<String>()
-                                val byPkg = currentList.associateBy { it.pkg }
-                                val appDir = java.io.File(ctx.cacheDir, "apps").apply { mkdirs() }
-                                for (pkg in selectedPkgs) {
-                                    val a = byPkg[pkg] ?: continue
-                                    val label = fileSafe(a.label)
-                                    if (a.apks.size == 1) {
-                                        uris += Uri.fromFile(a.apks[0])
-                                        names += "$label.apk"
-                                        kinds += "app|${a.pkg}|$label"
-                                    } else {
-                                        val zip = java.io.File(appDir, "$label.apks")
-                                        if (!zip.exists() || zip.length() == 0L) {
-                                            val tmp = java.io.File(appDir, "$label.apks.tmp")
-                                            runCatching {
-                                                val zos = object : java.util.zip.ZipOutputStream(tmp.outputStream().buffered()) {
-                                                    init { def.setLevel(java.util.zip.Deflater.NO_COMPRESSION) }
-                                                }
-                                                zos.use { z ->
-                                                    for (f in a.apks) {
-                                                        z.putNextEntry(java.util.zip.ZipEntry(f.name))
-                                                        f.inputStream().use { it.copyTo(z, 1 shl 20) }
-                                                        z.closeEntry()
-                                                    }
-                                                }
-                                                if (tmp.length() > 0L) {
-                                                    if (zip.exists()) zip.delete()
-                                                    tmp.renameTo(zip)
-                                                }
-                                            }.onFailure { tmp.delete() }
-                                        }
-                                        if (zip.exists() && zip.length() > 0L) {
-                                            uris += Uri.fromFile(zip)
-                                            names += "$label.apks"
-                                            kinds += "app|${a.pkg}|$label"
-                                        }
-                                    }
-                                }
+                                for ((u, n, k) in packedItems) { uris += u; names += n; kinds += k }
                                 Triple(keepUris + uris, keepNames + names, keepKinds + kinds)
                             }
                             Drift.outbox = Outbox(outUris, null, outNames, outKinds)
@@ -1413,5 +1402,36 @@ private fun UpdateSheet(close: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+
+private fun packApksStore(src: List<java.io.File>, dest: java.io.File) {
+    val tmp = java.io.File(dest.parentFile, dest.name + ".tmp")
+    val fos = java.io.FileOutputStream(tmp)
+    val bos = java.io.BufferedOutputStream(fos, 1 shl 22)
+    val zos = object : java.util.zip.ZipOutputStream(bos) {
+        init {
+            buf = ByteArray(1 shl 20)
+            def.setLevel(java.util.zip.Deflater.NO_COMPRESSION)
+        }
+    }
+    try {
+        zos.use { z ->
+            for (f in src) {
+                z.putNextEntry(java.util.zip.ZipEntry(f.name))
+                f.inputStream().use { it.copyTo(z, 1 shl 20) }
+                z.closeEntry()
+            }
+        }
+        if (tmp.length() > 0L) {
+            if (dest.exists()) dest.delete()
+            if (!tmp.renameTo(dest)) {
+                tmp.copyTo(dest, overwrite = true)
+                tmp.delete()
+            }
+        }
+    } finally {
+        if (tmp.exists() && !dest.exists()) tmp.delete()
     }
 }

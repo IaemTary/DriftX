@@ -526,12 +526,14 @@ object Drift {
         }
         val kinds = if (box.kinds.size == box.uris.size) box.kinds
                     else box.uris.indices.map { i -> box.kinds.getOrNull(i) ?: "file" }
-        val appEntries = kinds.withIndex().mapNotNull { (i, k) ->
+        val appEntries = LinkedHashMap<String, String>()
+        for ((i, k) in kinds.withIndex()) {
             if (k.startsWith("app|")) {
                 val parts = k.split("|", limit = 3)
-                val label = parts.getOrNull(2) ?: parts.getOrNull(1) ?: ""
-                i to label
-            } else null
+                val pkg = parts.getOrNull(1) ?: i.toString()
+                val label = parts.getOrNull(2) ?: ""
+                if (pkg !in appEntries) appEntries[pkg] = label
+            }
         }
         val appCount = appEntries.size
         val mediaCount = kinds.count { it == "media" }
@@ -543,9 +545,9 @@ object Drift {
 
         if (appCount > 0 && mediaCount == 0 && fileCount == 0 && folderCount == 0) {
             return if (appCount == 1) {
-                appEntries.first().second.ifBlank { "1 app" }
+                appEntries.values.first().ifBlank { "1 app" }
             } else {
-                val first = appEntries.first().second
+                val first = appEntries.values.first()
                 val rest = appCount - 1
                 if (first.isNotBlank()) "$first + $rest app${if (rest == 1) "" else "s"}"
                 else "$appCount apps"
