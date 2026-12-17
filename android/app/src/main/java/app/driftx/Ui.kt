@@ -456,10 +456,7 @@ private fun Home() {
     Spacer(Modifier.height(2.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val w = Modifier.width(96.dp)
-        // a quiet text link, not a pill, so it isn't mistaken for the buttons that choose what to send
-        Box(w.clip(RoundedCornerShape(50)).clickable { historyOpen = true }.padding(vertical = 11.dp), contentAlignment = Alignment.CenterStart) {
-            T("History ›", 14.sp, p.g1, weight = 500)
-        }
+        HistoryLink(w)
         Pill("Media", modifier = w) { pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
         Pill("Apps", modifier = w) { appsOpen = true }
     }
@@ -499,13 +496,36 @@ private fun Pick() {
             if (uris.isNotEmpty() && box != null && box.text == null) Drift.outbox = box.plus(uris, names)
         }
     }
+    val moreMedia = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
+        val box = Drift.outbox
+        if (uris.isNotEmpty() && box != null && box.text == null) Drift.outbox = box.plus(uris)
+    }
     Spacer(Modifier.height(10.dp))
+    // the same two rows as Home, so nothing moves or disappears once you've picked something
+    val w = Modifier.width(96.dp)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Pill("Cancel") { Drift.outbox = null; Drift.scan(false) }
+        Pill("Cancel", modifier = w) { Drift.outbox = null; Drift.scan(false) }
         if (Drift.outbox?.text == null) {
-            Pill("Add files") { moreFiles.launch(arrayOf("*/*")) }
-            Pill("Add folder") { moreFolder.launch(null) }
+            Pill("Add files", modifier = w, tight = true) { moreFiles.launch(arrayOf("*/*")) }
+            Pill("Add folder", modifier = w, tight = true) { moreFolder.launch(null) }
         }
+    }
+    Spacer(Modifier.height(2.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        HistoryLink(w)
+        if (Drift.outbox?.text == null) {
+            Pill("Add media", modifier = w, tight = true) { moreMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
+            Pill("Add apps", modifier = w, tight = true) { appsOpen = true }
+        }
+    }
+}
+
+/** A quiet text link, not a pill, so it isn't mistaken for the buttons that choose what to send. Centred in its slot so it lines up with the button above it. */
+@Composable
+private fun HistoryLink(slot: Modifier) {
+    val p = LocalPal.current
+    Box(slot.clip(RoundedCornerShape(50)).clickable { historyOpen = true }.padding(vertical = 11.dp), contentAlignment = Alignment.Center) {
+        T("History ›", 14.sp, p.g1, weight = 500)
     }
 }
 
@@ -974,8 +994,13 @@ private fun AppsSheet(close: () -> Unit) {
                             names += if (a.apks.size == 1) "$label.apk" else "$label/${f.name}"
                         }
                     }
-                    Drift.outbox = Outbox(uris, null, names)
-                    Drift.scan(true)
+                    val box = Drift.outbox
+                    if (box != null && box.text == null) {
+                        Drift.outbox = box.plus(uris, names)   // from the Pick screen: they join what's already chosen
+                    } else {
+                        Drift.outbox = Outbox(uris, null, names)
+                        Drift.scan(true)
+                    }
                     close()
                 }
             }
