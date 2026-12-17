@@ -25,6 +25,9 @@ DriftX sends files between your PC and any Android phone using Google's Quick Sh
 - **UI Adjustment:** Removed the white flashy background when a transfer completes - it stays black (white hurts the eyes dawg).
 - **Better Selection:** Send **Folders**, **Media from Gallery**, and **Installed Apps** (why wasn't this there in the first place?)
 - **Visibility reliability:** Re-announces presence when returning Home or after Done, so nearby devices show up without toggling visibility again.
+- **Per-file results:** If a transfer fails or is cancelled partway, it shows exactly which files went through (`✓`), which got cut off (`✗`), and which were never sent (`○`).
+- **Send the rest:** After a partial or failed send, tap **Send the rest** to retry only the missing files instead of resending everything.
+- **History details:** History keeps each transfer's file list with the same `✓` / `✗` / `○` markers.
 - **Updater:** with release notes popup and manual check in Settings.
 - **32-bit support:** Works on budget phones (`armeabi-v7a`).
 
