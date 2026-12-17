@@ -958,6 +958,8 @@ private fun AppsSheet(close: () -> Unit) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { installedApps(ctx) }.getOrDefault(emptyList()) }
     }
     val picked = remember { mutableStateListOf<String>() }
+    var packing by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     var searchOpen by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     val focus = remember { FocusRequester() }
@@ -1087,57 +1089,80 @@ private fun AppsSheet(close: () -> Unit) {
                     }
                 }
                 Pill(
-                    if (picked.isEmpty()) "Pick apps to send" else "Send ${picked.size} app${if (picked.size == 1) "" else "s"}",
+                    if (packing) "Packing…" else if (picked.isEmpty()) "Pick apps to send" else "Send ${picked.size} app${if (picked.size == 1) "" else "s"}",
                     primary = picked.isNotEmpty(),
                     tight = true,
                 ) {
-                    if (picked.isEmpty()) return@Pill
-                    val box = Drift.outbox
-                    val keepUris = ArrayList<Uri>()
-                    val keepNames = ArrayList<String>()
-                    val keepKinds = ArrayList<String>()
-                    if (box != null && box.text == null) {
-                        for (i in box.uris.indices) {
-                            val k = box.kinds.getOrNull(i) ?: "file"
-                            if (!k.startsWith("app|")) {
-                                keepUris += box.uris[i]
-                                keepNames += box.names.getOrNull(i) ?: ""
-                                keepKinds += k
-                            }
-                        }
-                    }
-                    val uris = ArrayList<Uri>()
-                    val names = ArrayList<String>()
-                    val kinds = ArrayList<String>()
-                    val byPkg = list.associateBy { it.pkg }
-                    val appDir = java.io.File(ctx.cacheDir, "apps").apply { mkdirs() }
-                    for (pkg in picked) {
-                        val a = byPkg[pkg] ?: continue
-                        val label = fileSafe(a.label)
-                        if (a.apks.size == 1) {
-                            uris += Uri.fromFile(a.apks[0])
-                            names += "$label.apk"
-                        } else {
-                            val zip = java.io.File(appDir, "$label.apks")
-                            if (!zip.exists() || zip.length() == 0L) {
-                                runCatching {
-                                    java.util.zip.ZipOutputStream(zip.outputStream().buffered()).use { zos ->
-                                        for (f in a.apks) {
-                                            zos.putNextEntry(java.util.zip.ZipEntry(f.name))
-                                            f.inputStream().use { it.copyTo(zos) }
-                                            zos.closeEntry()
+                    if (picked.isEmpty() || packing) return@Pill
+                    packing = true
+                    val selectedPkgs = picked.toList()
+                    val currentList = list
+                    scope.launch {
+                        try {
+                            val (outUris, outNames, outKinds) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                val box = Drift.outbox
+                                val keepUris = ArrayList<Uri>()
+                                val keepNames = ArrayList<String>()
+                                val keepKinds = ArrayList<String>()
+                                if (box != null && box.text == null) {
+                                    for (i in box.uris.indices) {
+                                        val k = box.kinds.getOrNull(i) ?: "file"
+                                        if (!k.startsWith("app|")) {
+                                            keepUris += box.uris[i]
+                                            keepNames += box.names.getOrNull(i) ?: ""
+                                            keepKinds += k
                                         }
                                     }
                                 }
+                                val uris = ArrayList<Uri>()
+                                val names = ArrayList<String>()
+                                val kinds = ArrayList<String>()
+                                val byPkg = currentList.associateBy { it.pkg }
+                                val appDir = java.io.File(ctx.cacheDir, "apps").apply { mkdirs() }
+                                for (pkg in selectedPkgs) {
+                                    val a = byPkg[pkg] ?: continue
+                                    val label = fileSafe(a.label)
+                                    if (a.apks.size == 1) {
+                                        uris += Uri.fromFile(a.apks[0])
+                                        names += "$label.apk"
+                                        kinds += "app|${a.pkg}|$label"
+                                    } else {
+                                        val zip = java.io.File(appDir, "$label.apks")
+                                        if (!zip.exists() || zip.length() == 0L) {
+                                            val tmp = java.io.File(appDir, "$label.apks.tmp")
+                                            runCatching {
+                                                val zos = object : java.util.zip.ZipOutputStream(tmp.outputStream().buffered()) {
+                                                    init { def.setLevel(java.util.zip.Deflater.NO_COMPRESSION) }
+                                                }
+                                                zos.use { z ->
+                                                    for (f in a.apks) {
+                                                        z.putNextEntry(java.util.zip.ZipEntry(f.name))
+                                                        f.inputStream().use { it.copyTo(z, 1 shl 20) }
+                                                        z.closeEntry()
+                                                    }
+                                                }
+                                                if (tmp.length() > 0L) {
+                                                    if (zip.exists()) zip.delete()
+                                                    tmp.renameTo(zip)
+                                                }
+                                            }.onFailure { tmp.delete() }
+                                        }
+                                        if (zip.exists() && zip.length() > 0L) {
+                                            uris += Uri.fromFile(zip)
+                                            names += "$label.apks"
+                                            kinds += "app|${a.pkg}|$label"
+                                        }
+                                    }
+                                }
+                                Triple(keepUris + uris, keepNames + names, keepKinds + kinds)
                             }
-                            uris += Uri.fromFile(zip)
-                            names += "$label.apks"
+                            Drift.outbox = Outbox(outUris, null, outNames, outKinds)
+                            if (outUris.isNotEmpty()) Drift.scan(true)
+                            close()
+                        } finally {
+                            packing = false
                         }
-                        kinds += "app|${a.pkg}|$label"
                     }
-                    Drift.outbox = Outbox(keepUris + uris, null, keepNames + names, keepKinds + kinds)
-                    if (uris.isNotEmpty() || keepUris.isNotEmpty()) Drift.scan(true)
-                    close()
                 }
             }
         }
