@@ -68,6 +68,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -681,7 +682,7 @@ private fun SettingsSheet(close: () -> Unit, onPage: (Boolean) -> Unit) {
     LaunchedEffect(page) { onPage(page != "main") }
     val pagePeek = rememberBackPeek(page != "main") { page = "main" }
     Column(
-        Modifier.fillMaxSize().background(p.bg).backPeek(pagePeek).systemBarsPadding()
+        Modifier.fillMaxSize().background(p.bg).backPeek(pagePeek).systemBarsPadding().imePadding()
             .verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 20.dp, end = 20.dp),
         verticalArrangement = Arrangement.spacedBy(22.dp),
     ) {
@@ -986,7 +987,7 @@ private fun AppsSheet(close: () -> Unit) {
             runCatching { focus.requestFocus() }
         }
     }
-    Column(Modifier.fillMaxSize().background(p.bg).systemBarsPadding().padding(start = 20.dp, end = 20.dp)) {
+    Column(Modifier.fillMaxSize().background(p.bg).systemBarsPadding().imePadding().padding(start = 20.dp, end = 20.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             T("Apps", 17.sp, weight = 600, tracking = (-0.02).em)
             Spacer(Modifier.weight(1f))
