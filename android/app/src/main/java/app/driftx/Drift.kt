@@ -106,8 +106,11 @@ object Drift {
     /** Things waiting to be sent while the user picks a device (from Share or the picker). */
     var outbox by mutableStateOf<Outbox?>(null)
 
-    /** A folder the user picked (Storage Access Framework tree); null = Download/DriftX. */
+    /** A folder the user picked (Storage Access Framework tree); null = use savePreset. */
     var saveTree by mutableStateOf<Uri?>(null)
+        private set
+    /** Preset folder when saveTree is null: "DriftX" (Download/DriftX), "Download", or "Quick Share". */
+    var savePreset by mutableStateOf("DriftX")
         private set
     /** Show the link type (Bluetooth, Wi-Fi Direct...) in the status line and transfer screen. */
     var linkDetails by mutableStateOf(false)
@@ -132,6 +135,7 @@ object Drift {
         // keep the picked folder only while we still hold its permission
         saveTree = prefs.getString("save_tree", null)?.let(Uri::parse)
             ?.takeIf { u -> app.contentResolver.persistedUriPermissions.any { it.uri == u && it.isWritePermission } }
+        savePreset = prefs.getString("save_preset", null) ?: "DriftX"
         val c = Core { e -> main.post { onEvent(e) } }
         core = c
         multicast = (app.getSystemService(Context.WIFI_SERVICE) as WifiManager)
@@ -175,13 +179,30 @@ object Drift {
         saveTree?.let { old -> if (old != tree) runCatching { cr.releasePersistableUriPermission(old, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } }
         if (tree != null) cr.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
         saveTree = tree
-        prefs.edit().putString("save_tree", tree?.toString()).apply()
+        if (tree == null) savePreset = "DriftX"
+        prefs.edit().putString("save_tree", tree?.toString()).putString("save_preset", savePreset).apply()
     }
 
-    /** "Download/DriftX", or the picked folder as the user knows it ("Documents/Work", "SD card/Drift"). */
+    /** Choose one of the preset folders ("Download", "DriftX", "Quick Share"). */
+    fun savePresetTo(preset: String) {
+        val cr = app.contentResolver
+        saveTree?.let { old -> runCatching { cr.releasePersistableUriPermission(old, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } }
+        saveTree = null
+        savePreset = preset
+        prefs.edit().putString("save_tree", null).putString("save_preset", preset).apply()
+    }
+
+    /** "Download/DriftX", preset folder, or the picked folder as the user knows it. */
     val saveLabel: String
         get() {
-            val t = saveTree ?: return "Download/DriftX"
+            val t = saveTree
+            if (t == null) {
+                return when (savePreset) {
+                    "Download" -> "Download"
+                    "Quick Share" -> "Download/Quick Share"
+                    else -> "Download/DriftX"
+                }
+            }
             val id = runCatching { DocumentsContract.getTreeDocumentId(t) }.getOrNull() ?: return "Chosen folder"
             // Files' own storage: "primary:Documents/Work", or "<volume id>:<path>" on an SD card
             if (t.authority == "com.android.externalstorage.documents") {
@@ -202,6 +223,56 @@ object Drift {
      * then moves there through the storage framework. One local copy; a file handle from Kotlin would
      * avoid it (later).
      */
+    private fun presetDir(preset: String): File {
+        val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        return when (preset) {
+            "Download" -> downloads
+            "Quick Share" -> File(downloads, "Quick Share")
+            else -> downloadDir
+        }
+    }
+
+    private fun uniqueFile(dir: File, name: String): File {
+        var f = File(dir, name)
+        if (!f.exists()) return f
+        val dot = name.lastIndexOf('.')
+        val base = if (dot > 0) name.substring(0, dot) else name
+        val ext = if (dot > 0) name.substring(dot) else ""
+        var i = 1
+        while (f.exists()) {
+            f = File(dir, "$base ($i)$ext")
+            i++
+        }
+        return f
+    }
+
+    private fun moveToPreset(preset: String, path: String, done: (Uri?) -> Unit) = Thread {
+        runCatching {
+            val f = File(path)
+            val destRoot = presetDir(preset)
+            destRoot.mkdirs()
+            val rel = runCatching { f.parentFile!!.relativeTo(downloadDir).path }.getOrDefault("")
+            val destParent = if (rel.isNotEmpty() && rel != ".") File(destRoot, rel).apply { mkdirs() } else destRoot
+            val dest = uniqueFile(destParent, f.name)
+            val finalPath = if (f.renameTo(dest)) {
+                dest.absolutePath
+            } else {
+                f.inputStream().use { inp -> dest.outputStream().use { out -> inp.copyTo(out, 1 shl 20) } }
+                f.delete()
+                dest.absolutePath
+            }
+            var d = f.parentFile
+            while (d != null && d != downloadDir && d.delete()) d = d.parentFile
+            finalPath
+        }.onSuccess { finalPath ->
+            MediaScannerConnection.scanFile(app, arrayOf(finalPath), null) { _, uri ->
+                main.post { done(uri) }
+            }
+        }.onFailure {
+            main.post { done(null) }
+        }
+    }.start()
+
     private fun moveToTree(tree: Uri, path: String, done: (Uri?) -> Unit) = Thread {
         val r = runCatching {
             val f = File(path)
@@ -658,8 +729,8 @@ object Drift {
                 val path = e.optString("path")
                 val t = find(share)
                 t?.saved?.add(path)
-                // show it in Files / Downloads, and get a content URI to open it with
                 val tree = saveTree
+                val preset = savePreset
                 if (tree != null) {
                     savingFiles++
                     VisibleService.transferChanged()
@@ -669,9 +740,17 @@ object Drift {
                         savingFiles--
                         VisibleService.transferChanged()
                     }
+                } else if (preset != "DriftX") {
+                    savingFiles++
+                    VisibleService.transferChanged()
+                    moveToPreset(preset, path) { uri ->
+                        if (uri != null && t != null) main.post { t.savedUris += uri }
+                        savingFiles--
+                        VisibleService.transferChanged()
+                    }
+                } else {
+                    MediaScannerConnection.scanFile(app, arrayOf(path), null) { _, uri -> if (uri != null && t != null) main.post { t.savedUris += uri } }
                 }
-                // show it in Files / Downloads, and get a content URI to open it with
-                else MediaScannerConnection.scanFile(app, arrayOf(path), null) { _, uri -> if (uri != null && t != null) main.post { t.savedUris += uri } }
             }
             // a send that ended before it reached the other device (couldn't connect): release it and say so
             "done" -> if (find(share) == null) {

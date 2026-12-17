@@ -90,6 +90,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -687,6 +688,7 @@ private fun SettingsSheet(close: () -> Unit, onPage: (Boolean) -> Unit) {
     var page by remember { mutableStateOf("main") }
     LaunchedEffect(page) { onPage(page != "main") }
     val pagePeek = rememberBackPeek(page != "main") { page = "main" }
+    Box(Modifier.fillMaxSize()) {
     Column(
         Modifier.fillMaxSize().background(p.bg).backPeek(pagePeek).systemBarsPadding().imePadding()
             .verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 20.dp, end = 20.dp),
@@ -715,12 +717,8 @@ private fun SettingsSheet(close: () -> Unit, onPage: (Boolean) -> Unit) {
                     Visibility.Hidden -> "Nobody. You can still send."
                 }, 12.sp, p.g1)
             }
-            val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-                if (uri != null) runCatching { Drift.saveInto(uri) }
-            }
-            Setting("Saving to", Drift.saveLabel, null, chevron = true) { pickFolder.launch(Drift.saveTree) }
-            if (Drift.saveTree != null)
-                T("Use Download/DriftX", 13.sp, p.g1, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { Drift.saveInto(null) }.padding(vertical = 4.dp))
+            var savingFolderOpen by remember { mutableStateOf(false) }
+            Setting("Saving to", Drift.saveLabel, null, chevron = true) { savingFolderOpen = true }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 T("Look", 13.sp, p.g1)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -778,6 +776,103 @@ private fun SettingsSheet(close: () -> Unit, onPage: (Boolean) -> Unit) {
                     }
                     Pill("Remove") { Drift.untrust(d.id) }
                 }
+            }
+        }
+        if (savingFolderOpen) {
+            SavingFolderDialog(onDismiss = { savingFolderOpen = false })
+        }
+    }
+    }
+}
+
+private fun Modifier.dashedBorder(color: Color, width: Dp = 1.dp, dash: Dp = 10.dp, gap: Dp = 7.dp) = drawBehind {
+    val r = size.height / 2f
+    val path = androidx.compose.ui.graphics.Path().apply {
+        addRoundRect(
+            androidx.compose.ui.geometry.RoundRect(
+                0f, 0f, size.width, size.height,
+                androidx.compose.ui.geometry.CornerRadius(r, r),
+            )
+        )
+    }
+    drawPath(
+        path,
+        color,
+        style = Stroke(
+            width = width.toPx(),
+            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(dash.toPx(), gap.toPx())),
+        ),
+    )
+}
+
+@Composable
+private fun SavingFolderDialog(onDismiss: () -> Unit) {
+    val p = LocalPal.current
+    val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            runCatching { Drift.saveInto(uri) }
+            onDismiss()
+        }
+    }
+    val peek = rememberBackPeek(true) { onDismiss() }
+    Box(
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.78f))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onDismiss() }
+            .systemBarsPadding().padding(24.dp).backPeek(peek),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))
+                .background(p.fg.copy(alpha = 0.035f).compositeOver(p.bg))
+                .border(1.dp, p.g2.copy(alpha = 0.7f), RoundedCornerShape(28.dp))
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                .padding(horizontal = 20.dp, vertical = 22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            T("Saving Folder", 21.sp, p.fg, weight = 600, tracking = (-0.02).em)
+            Spacer(Modifier.height(2.dp))
+            val presets = listOf(
+                "Download" to "Download",
+                "DriftX" to "Download/DriftX",
+                "Quick Share" to "Download/Quick Share",
+            )
+            for ((key, label) in presets) {
+                val selected = Drift.saveTree == null && Drift.savePreset == key
+                Box(
+                    Modifier.fillMaxWidth().height(54.dp)
+                        .clip(RoundedCornerShape(50))
+                        .then(
+                            if (selected) Modifier.background(p.fg)
+                            else Modifier.border(1.dp, p.g2, RoundedCornerShape(50))
+                        )
+                        .clickable { Drift.savePresetTo(key); onDismiss() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    T(label, 15.sp, if (selected) p.bg else p.fg, weight = 500, maxLines = 1)
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            T("Custom Folder", 21.sp, p.fg, weight = 600, tracking = (-0.02).em)
+            Spacer(Modifier.height(2.dp))
+            val customSelected = Drift.saveTree != null
+            Box(
+                Modifier.fillMaxWidth().height(54.dp)
+                    .clip(RoundedCornerShape(50))
+                    .then(
+                        if (customSelected) Modifier.background(p.fg)
+                        else Modifier.dashedBorder(p.g2, 1.dp, 10.dp, 7.dp)
+                    )
+                    .clickable { pickFolder.launch(Drift.saveTree) },
+                contentAlignment = Alignment.Center,
+            ) {
+                T(
+                    if (customSelected) Drift.saveLabel else "Add location",
+                    15.sp,
+                    if (customSelected) p.bg else p.fg,
+                    weight = 500,
+                    maxLines = 1,
+                )
             }
         }
     }
