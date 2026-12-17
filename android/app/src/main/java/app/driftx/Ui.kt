@@ -462,15 +462,15 @@ private fun Home() {
         val next = when (Drift.visibility) { Visibility.TenMinutes -> Visibility.Always; Visibility.Always -> Visibility.Hidden; Visibility.Hidden -> Visibility.TenMinutes }
         val w = Modifier.width(96.dp)
         Pill(when (Drift.visibility) { Visibility.TenMinutes -> "10 min"; Visibility.Always -> "Always"; Visibility.Hidden -> "Hidden" }, modifier = w) { Drift.show(next) }
-        Pill("Files", modifier = w) { pickFiles.launch(arrayOf("*/*")) }
-        Pill("Folder", soft = true, modifier = w) { pickFolder.launch(null) }
+        Pill("Media", modifier = w) { pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
+        Pill("Apps", modifier = w) { appsOpen = true }
     }
     Spacer(Modifier.height(2.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val w = Modifier.width(96.dp)
         HistoryLink(w)
-        Pill("Media", modifier = w) { pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
-        Pill("Apps", modifier = w) { appsOpen = true }
+        Pill("Files", modifier = w) { pickFiles.launch(arrayOf("*/*")) }
+        Pill("Folder", soft = true, modifier = w) { pickFolder.launch(null) }
     }
 }
 
@@ -518,16 +518,16 @@ private fun Pick() {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Pill("Cancel", modifier = w) { Drift.outbox = null; Drift.scan(false) }
         if (Drift.outbox?.text == null) {
-            Pill("Add files", modifier = w, tight = true) { moreFiles.launch(arrayOf("*/*")) }
-            Pill("Add folder", modifier = w, tight = true) { moreFolder.launch(null) }
+            Pill("Add media", modifier = w, tight = true) { moreMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
+            Pill("Add apps", modifier = w, tight = true) { appsOpen = true }
         }
     }
     Spacer(Modifier.height(2.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         HistoryLink(w)
         if (Drift.outbox?.text == null) {
-            Pill("Add media", modifier = w, tight = true) { moreMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
-            Pill("Add apps", modifier = w, tight = true) { appsOpen = true }
+            Pill("Add files", modifier = w, tight = true) { moreFiles.launch(arrayOf("*/*")) }
+            Pill("Add folder", modifier = w, tight = true) { moreFolder.launch(null) }
         }
     }
 }
