@@ -23,6 +23,10 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.lazy.LazyColumn
@@ -1074,12 +1078,42 @@ private fun updateCheckLabel(): String = when {
     else -> "v${Updater.current}"
 }
 
-/** The progress line under the banner and in the popup. */
+/** The progress line under the banner and in the popup, drawn in the style of the look you picked. */
 @Composable
 private fun UpdateLine(progress: Float, modifier: Modifier = Modifier) {
     val p = LocalPal.current
-    Box(modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(50)).background(p.fg.copy(alpha = 0.12f))) {
-        Box(Modifier.fillMaxWidth(progress.coerceIn(0.02f, 1f)).height(3.dp).background(p.fg))
+    val pr = progress.coerceIn(0f, 1f)
+    val pulse by rememberInfiniteTransition(label = "upd").animateFloat(0f, 1f, infiniteRepeatable(tween(1300, easing = LinearEasing)), label = "pulse")
+    val wave = kotlin.math.sin(pulse * 6.2832f)
+    when (Drift.look) {
+        // ink: a liquid line with a drop at its head that swells and settles
+        Look.Ink -> Canvas(modifier.fillMaxWidth().height(14.dp)) {
+            val y = size.height / 2
+            val w = 3.dp.toPx()
+            drawLine(p.fg.copy(alpha = 0.12f), Offset(w, y), Offset(size.width - w, y), w, StrokeCap.Round)
+            val x = w + (size.width - 2 * w) * pr
+            if (x > w) drawLine(p.fg, Offset(w, y), Offset(x, y), w, StrokeCap.Round)
+            drawCircle(p.fg, w * (1.25f + 0.35f * wave), Offset(x, y))
+        }
+        // field: a row of dots that light up, the next one breathing
+        Look.Field -> Canvas(modifier.fillMaxWidth().height(14.dp)) {
+            val step = 10.dp.toPx()
+            val n = (size.width / step).toInt().coerceAtLeast(2)
+            val lit = (n * pr).toInt()
+            for (k in 0 until n) {
+                val x = step / 2 + k * (size.width - step) / (n - 1)
+                val r = when {
+                    k == lit -> 2.5.dp.toPx() * (1f + 0.5f * wave)
+                    k < lit -> 2.2.dp.toPx()
+                    else -> 1.4.dp.toPx()
+                }
+                drawCircle(if (k <= lit) p.fg else p.fg.copy(alpha = 0.2f), r, Offset(x, size.height / 2))
+            }
+        }
+        // monolith: a plain flat bar, no ornament
+        else -> Box(modifier.fillMaxWidth().height(4.dp).background(p.fg.copy(alpha = 0.12f))) {
+            Box(Modifier.fillMaxWidth(pr.coerceAtLeast(0.01f)).height(4.dp).background(p.fg))
+        }
     }
 }
 
