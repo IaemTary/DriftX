@@ -12,8 +12,8 @@ android {
         applicationId = "app.driftx"
         minSdk = 31 // RenderEffect (Ink's blur + threshold)
         targetSdk = 37
-        versionCode = 12
-        versionName = "1.2"
+        versionCode = 13
+        versionName = "1.3"
     }
     // one APK per CPU type (so a download is only as big as it needs to be), plus a universal one with both
     splits {
