@@ -241,13 +241,19 @@ fun DriftUi() {
     var settings by remember { mutableStateOf(false) }
     var trustedOpen by remember { mutableStateOf(false) }
     val r = route()
+    LaunchedEffect(r) {
+        if (r == Route.Home && Drift.visible) {
+            kotlinx.coroutines.delay(250)
+            Drift.reannounce()
+        }
+    }
     // back from picking a device cancels it; back from a transfer hides it (it keeps going);
     // back from a finished transfer dismisses it
     val panelPeek = rememberBackPeek(!settings && (r == Route.Pick || r is Route.Done || r is Route.Xfer)) {
         when (r) {
             Route.Pick -> { Drift.outbox = null; Drift.scan(false) }
             is Route.Xfer -> hidden += r.t.share
-            is Route.Done -> dismissed += r.t.share
+            is Route.Done -> { dismissed += r.t.share; Drift.reannounce() }
             else -> {}
         }
     }
@@ -625,7 +631,7 @@ private fun Done(t: Transfer) {
     if ((t.state == TState.Failed || t.state == TState.Cancelled) && t.files.isNotEmpty()) FileResults(t)
     Spacer(Modifier.height(14.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Pill("Done") { dismissed += t.share }
+        Pill("Done") { dismissed += t.share; Drift.reannounce() }
         // a send that failed: back to choosing a device, with the same files
         val again = t.sent
         // only part went through: offer to send just what's left instead of everything again
@@ -1119,6 +1125,8 @@ private fun AppsSheet(close: () -> Unit) {
                                 }
                                 val byPkg = currentList.associateBy { it.pkg }
                                 val appDir = java.io.File(ctx.cacheDir, "apps").apply { mkdirs() }
+                                val extDir = ctx.externalCacheDir?.let { java.io.File(it, "apps").apply { mkdirs() } }
+                                val filesDir = java.io.File(ctx.filesDir, "apks").apply { mkdirs() }
                                 val packedItems: List<Triple<Uri, String, String>> = selectedPkgs.map { pkg ->
                                     async {
                                         val a = byPkg[pkg] ?: return@async emptyList<Triple<Uri, String, String>>()
@@ -1126,18 +1134,21 @@ private fun AppsSheet(close: () -> Unit) {
                                         if (a.apks.size == 1) {
                                             listOf(Triple(Uri.fromFile(a.apks[0]), "$label.apk", "app|${a.pkg}|$label"))
                                         } else {
-                                            val zip = java.io.File(appDir, "$label.apks")
-                                            val need = a.apks.sumOf { it.length() } + a.apks.size * 4096L + 65536L
-                                            val ok = if (zip.exists() && zip.length() > 0L) true else {
-                                                if (appDir.usableSpace > need + 16_000_000L) {
-                                                    runCatching { packApksStore(a.apks, zip) }.isSuccess && zip.exists() && zip.length() > 0L
-                                                } else false
+                                            val newest = a.apks.maxOf { it.lastModified() }
+                                            val need = a.apks.sumOf { it.length() } + 65536L
+                                            fun tryDir(dir: java.io.File?): java.io.File? {
+                                                if (dir == null) return null
+                                                val dest = java.io.File(dir, "${fileSafe(a.pkg)}.apks")
+                                                if (dest.exists() && dest.length() > 0L && dest.lastModified() >= newest) return dest
+                                                if (dir.usableSpace <= need) return null
+                                                return if (packApksStore(a.apks, dest) && dest.exists() && dest.length() > 0L) dest else null
                                             }
-                                            if (ok) {
+                                            val zip = tryDir(appDir) ?: tryDir(extDir) ?: tryDir(filesDir)
+                                            if (zip != null) {
                                                 listOf(Triple(Uri.fromFile(zip), "$label.apks", "app|${a.pkg}|$label"))
                                             } else {
-                                                // storage too tight or packing failed: stream parts straight from /data/app (zero copy)
-                                                a.apks.map { f -> Triple(Uri.fromFile(f), "$label/${f.name}", "app|${a.pkg}|$label") }
+                                                // storage truly can't pack: send flat parts, never a folder
+                                                a.apks.map { f -> Triple(Uri.fromFile(f), "${label}_${f.name}", "app|${a.pkg}|$label") }
                                             }
                                         }
                                     }
@@ -1409,17 +1420,17 @@ private fun UpdateSheet(close: () -> Unit) {
 }
 
 
-private fun packApksStore(src: List<java.io.File>, dest: java.io.File) {
-    val tmp = java.io.File(dest.parentFile, dest.name + ".tmp")
-    val fos = java.io.FileOutputStream(tmp)
-    val bos = java.io.BufferedOutputStream(fos, 1 shl 22)
-    val zos = object : java.util.zip.ZipOutputStream(bos) {
-        init {
-            buf = ByteArray(1 shl 20)
-            def.setLevel(java.util.zip.Deflater.NO_COMPRESSION)
+private fun packApksStore(src: List<java.io.File>, dest: java.io.File): Boolean {
+    val tmp = java.io.File(dest.parentFile, dest.name + "." + System.nanoTime() + ".tmp")
+    return try {
+        val fos = java.io.FileOutputStream(tmp)
+        val bos = java.io.BufferedOutputStream(fos, 1 shl 22)
+        val zos = object : java.util.zip.ZipOutputStream(bos) {
+            init {
+                buf = ByteArray(1 shl 20)
+                def.setLevel(java.util.zip.Deflater.NO_COMPRESSION)
+            }
         }
-    }
-    try {
         zos.use { z ->
             for (f in src) {
                 z.putNextEntry(java.util.zip.ZipEntry(f.name))
@@ -1434,7 +1445,10 @@ private fun packApksStore(src: List<java.io.File>, dest: java.io.File) {
                 tmp.delete()
             }
         }
+        dest.exists() && dest.length() > 0L
+    } catch (e: Throwable) {
+        false
     } finally {
-        if (tmp.exists() && !dest.exists()) tmp.delete()
+        if (tmp.exists()) tmp.delete()
     }
 }

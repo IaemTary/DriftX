@@ -269,6 +269,11 @@ object Drift {
         VisibleService.visibilityChanged()
     }
 
+    /** Re-announce visibility (mDNS/BLE) after a transfer, in case the core paused it. */
+    fun reannounce() {
+        if (visibility != Visibility.Hidden) cmd("visibility", "everyone" to true)
+    }
+
     // what the core last asked of Bluetooth, to replay once permission is granted (first launch)
     private var lastListen: Triple<String, Int, ByteArray>? = null
     private var lastAdvert: ByteArray? = null
