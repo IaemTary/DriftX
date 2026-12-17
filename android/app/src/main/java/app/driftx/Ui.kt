@@ -863,24 +863,24 @@ private fun SavingFolderDialog(onDismiss: () -> Unit) {
             }
             for (cf in Drift.customFolders) {
                 val selected = Drift.saveTree?.toString() == cf.uri
-                Row(
+                Box(
                     Modifier.fillMaxWidth().height(50.dp)
                         .clip(RoundedCornerShape(50))
                         .then(
                             if (selected) Modifier.background(p.fg)
                             else Modifier.border(1.dp, p.g2, RoundedCornerShape(50))
-                        ),
-                    verticalAlignment = Alignment.CenterVertically,
+                        )
+                        .clickable { Drift.selectCustomFolder(cf.uri); onDismiss() },
+                    contentAlignment = Alignment.Center,
                 ) {
+                    T(
+                        cf.label, 15.sp, if (selected) p.bg else p.fg,
+                        weight = 500, maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 44.dp),
+                    )
                     Box(
-                        Modifier.weight(1f).fillMaxSize()
-                            .clickable { Drift.selectCustomFolder(cf.uri); onDismiss() },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        T(cf.label, 15.sp, if (selected) p.bg else p.fg, weight = 500, maxLines = 1)
-                    }
-                    Box(
-                        Modifier.size(44.dp).clip(RoundedCornerShape(50))
+                        Modifier.align(Alignment.CenterEnd).padding(end = 6.dp).size(36.dp)
+                            .clip(RoundedCornerShape(50))
                             .clickable { Drift.removeCustomFolder(cf.uri) },
                         contentAlignment = Alignment.Center,
                     ) {
