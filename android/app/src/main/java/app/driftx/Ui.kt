@@ -686,6 +686,7 @@ private fun SettingsSheet(close: () -> Unit, onPage: (Boolean) -> Unit) {
     val p = LocalPal.current
     val ctx = LocalContext.current
     var page by remember { mutableStateOf("main") }
+    var savingFolderOpen by remember { mutableStateOf(false) }
     LaunchedEffect(page) { onPage(page != "main") }
     val pagePeek = rememberBackPeek(page != "main") { page = "main" }
     Box(Modifier.fillMaxSize()) {
@@ -717,7 +718,6 @@ private fun SettingsSheet(close: () -> Unit, onPage: (Boolean) -> Unit) {
                     Visibility.Hidden -> "Nobody. You can still send."
                 }, 12.sp, p.g1)
             }
-            var savingFolderOpen by remember { mutableStateOf(false) }
             Setting("Saving to", Drift.saveLabel, null, chevron = true) { savingFolderOpen = true }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 T("Look", 13.sp, p.g1)
