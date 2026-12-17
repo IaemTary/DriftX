@@ -427,11 +427,11 @@ private fun Panel(r: Route) {
 private fun Home() {
     val p = LocalPal.current
     val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isNotEmpty()) { Drift.outbox = Outbox(uris, null); Drift.scan(true) }
+        if (uris.isNotEmpty()) { Drift.outbox = Outbox(uris, null, kinds = uris.map { "file" }); Drift.scan(true) }
     }
     // the system's own gallery grid: photos and videos with thumbnails, tick as many as you like
     val pickMedia = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
-        if (uris.isNotEmpty()) { Drift.outbox = Outbox(uris, null); Drift.scan(true) }
+        if (uris.isNotEmpty()) { Drift.outbox = Outbox(uris, null, kinds = uris.map { "media" }); Drift.scan(true) }
     }
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
         if (tree == null) return@rememberLauncherForActivityResult
@@ -439,7 +439,7 @@ private fun Home() {
             if (uris.isEmpty()) {
                 Drift.notice = Notice("Empty folder", "That folder has no files to send.")
             } else {
-                Drift.outbox = Outbox(uris, null, names)
+                Drift.outbox = Outbox(uris, null, names, kinds = uris.map { "folder" })
                 Drift.scan(true)
             }
         }
@@ -499,18 +499,18 @@ private fun Pick() {
     // more files/folders while choosing a device: they join the ones already chosen
     val moreFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         val box = Drift.outbox
-        if (uris.isNotEmpty() && box != null && box.text == null) Drift.outbox = box.plus(uris)
+        if (uris.isNotEmpty() && box != null && box.text == null) Drift.outbox = box.plus(uris, moreKinds = uris.map { "file" })
     }
     val moreFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
         if (tree == null) return@rememberLauncherForActivityResult
         Drift.readTree(tree) { uris, names ->
             val box = Drift.outbox
-            if (uris.isNotEmpty() && box != null && box.text == null) Drift.outbox = box.plus(uris, names)
+            if (uris.isNotEmpty() && box != null && box.text == null) Drift.outbox = box.plus(uris, names, moreKinds = uris.map { "folder" })
         }
     }
     val moreMedia = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
         val box = Drift.outbox
-        if (uris.isNotEmpty() && box != null && box.text == null) Drift.outbox = box.plus(uris)
+        if (uris.isNotEmpty() && box != null && box.text == null) Drift.outbox = box.plus(uris, moreKinds = uris.map { "media" })
     }
     Spacer(Modifier.height(10.dp))
     // the same two rows as Home, so nothing moves or disappears once you've picked something
@@ -967,12 +967,10 @@ private fun AppsSheet(close: () -> Unit) {
     LaunchedEffect(list) {
         if (list != null && !restored) {
             restored = true
-            val existing = Drift.outbox?.uris?.mapNotNull { it.path }?.toHashSet().orEmpty()
-            if (existing.isNotEmpty()) {
-                for (a in list) {
-                    if (a.apks.any { it.absolutePath in existing } && a.pkg !in picked) picked.add(a.pkg)
-                }
-            }
+            val existingPkgs = Drift.outbox?.kinds?.mapNotNull { k ->
+                if (k.startsWith("app|")) k.split("|", limit = 3).getOrNull(1) else null
+            }?.toHashSet().orEmpty()
+            for (a in list) if (a.pkg in existingPkgs && a.pkg !in picked) picked.add(a.pkg)
         }
     }
     BackHandler(enabled = searchOpen) {
@@ -1094,32 +1092,51 @@ private fun AppsSheet(close: () -> Unit) {
                     tight = true,
                 ) {
                     if (picked.isEmpty()) return@Pill
-                    val uris = ArrayList<Uri>()
-                    val names = ArrayList<String>()
-                    for (a in list) if (a.pkg in picked) {
-                        val label = fileSafe(a.label)
-                        for (f in a.apks) {
-                            uris += Uri.fromFile(f)
-                            names += if (a.apks.size == 1) "$label.apk" else "$label/${f.name}"
-                        }
-                    }
                     val box = Drift.outbox
+                    val keepUris = ArrayList<Uri>()
+                    val keepNames = ArrayList<String>()
+                    val keepKinds = ArrayList<String>()
                     if (box != null && box.text == null) {
-                        val apkPaths = list.flatMap { it.apks }.map { it.absolutePath }.toHashSet()
-                        val keepUris = ArrayList<Uri>()
-                        val keepNames = ArrayList<String>()
-                        box.uris.forEachIndexed { idx, u ->
-                            if (u.path !in apkPaths) {
-                                keepUris += u
-                                keepNames += box.names.getOrNull(idx) ?: ""
+                        for (i in box.uris.indices) {
+                            val k = box.kinds.getOrNull(i) ?: "file"
+                            if (!k.startsWith("app|")) {
+                                keepUris += box.uris[i]
+                                keepNames += box.names.getOrNull(i) ?: ""
+                                keepKinds += k
                             }
                         }
-                        Drift.outbox = Outbox(keepUris + uris, null, keepNames + names)
-                        if (Drift.outbox?.uris?.isNotEmpty() == true) Drift.scan(true)
-                    } else {
-                        Drift.outbox = Outbox(uris, null, names)
-                        Drift.scan(true)
                     }
+                    val uris = ArrayList<Uri>()
+                    val names = ArrayList<String>()
+                    val kinds = ArrayList<String>()
+                    val byPkg = list.associateBy { it.pkg }
+                    val appDir = java.io.File(ctx.cacheDir, "apps").apply { mkdirs() }
+                    for (pkg in picked) {
+                        val a = byPkg[pkg] ?: continue
+                        val label = fileSafe(a.label)
+                        if (a.apks.size == 1) {
+                            uris += Uri.fromFile(a.apks[0])
+                            names += "$label.apk"
+                        } else {
+                            val zip = java.io.File(appDir, "$label.apks")
+                            if (!zip.exists() || zip.length() == 0L) {
+                                runCatching {
+                                    java.util.zip.ZipOutputStream(zip.outputStream().buffered()).use { zos ->
+                                        for (f in a.apks) {
+                                            zos.putNextEntry(java.util.zip.ZipEntry(f.name))
+                                            f.inputStream().use { it.copyTo(zos) }
+                                            zos.closeEntry()
+                                        }
+                                    }
+                                }
+                            }
+                            uris += Uri.fromFile(zip)
+                            names += "$label.apks"
+                        }
+                        kinds += "app|${a.pkg}|$label"
+                    }
+                    Drift.outbox = Outbox(keepUris + uris, null, keepNames + names, keepKinds + kinds)
+                    if (uris.isNotEmpty() || keepUris.isNotEmpty()) Drift.scan(true)
                     close()
                 }
             }

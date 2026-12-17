@@ -514,21 +514,49 @@ object Drift {
     var savingFiles = 0
         private set
 
-    /** "Send <this>": the file's name, "3 files", "a link" or "some text" (as the desktop's heading). */
+    /** "Send <this>": app name(s), or fixed-order counts Apps•Photos•Files•Folders. */
     fun outboxTitle(): String {
         val box = outbox ?: return ""
-        return when {
-            box.uris.size == 1 -> {
-                val n = box.names.getOrNull(0)?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
-                n ?: displayName(box.uris[0]) ?: "1 file"
+        if (box.uris.isEmpty()) {
+            return when {
+                box.text != null && (box.text.startsWith("http://") || box.text.startsWith("https://")) -> "a link"
+                box.text != null -> "some text"
+                else -> ""
             }
-            box.uris.size > 1 -> {
-                val root = box.names.mapNotNull { it.substringBefore('/', missingDelimiterValue = "").takeIf { s -> s.isNotBlank() } }.toSet()
-                if (root.size == 1) "${root.first()} · ${box.uris.size} files" else "${box.uris.size} files"
-            }
-            box.text != null && (box.text.startsWith("http://") || box.text.startsWith("https://")) -> "a link"
-            else -> "some text"
         }
+        val kinds = if (box.kinds.size == box.uris.size) box.kinds
+                    else box.uris.indices.map { i -> box.kinds.getOrNull(i) ?: "file" }
+        val appEntries = kinds.withIndex().mapNotNull { (i, k) ->
+            if (k.startsWith("app|")) {
+                val parts = k.split("|", limit = 3)
+                val label = parts.getOrNull(2) ?: parts.getOrNull(1) ?: ""
+                i to label
+            } else null
+        }
+        val appCount = appEntries.size
+        val mediaCount = kinds.count { it == "media" }
+        val fileCount = kinds.count { it == "file" || it.isEmpty() }
+        val folderCount = kinds.withIndex()
+            .filter { it.value == "folder" }
+            .mapNotNull { (i, _) -> box.names.getOrNull(i)?.substringBefore('/')?.takeIf { r -> r.isNotBlank() } }
+            .distinct().size
+
+        if (appCount > 0 && mediaCount == 0 && fileCount == 0 && folderCount == 0) {
+            return if (appCount == 1) {
+                appEntries.first().second.ifBlank { "1 app" }
+            } else {
+                val first = appEntries.first().second
+                val rest = appCount - 1
+                if (first.isNotBlank()) "$first + $rest app${if (rest == 1) "" else "s"}"
+                else "$appCount apps"
+            }
+        }
+        val parts = ArrayList<String>()
+        if (appCount > 0) parts += "$appCount App${if (appCount == 1) "" else "s"}"
+        if (mediaCount > 0) parts += "$mediaCount Photo${if (mediaCount == 1) "" else "s"}"
+        if (fileCount > 0) parts += "$fileCount File${if (fileCount == 1) "" else "s"}"
+        if (folderCount > 0) parts += "$folderCount Folder${if (folderCount == 1) "" else "s"}"
+        return parts.joinToString("•")
     }
 
     private fun displayName(uri: Uri): String? =
@@ -667,14 +695,23 @@ object Drift {
 }
 
 /** Files and/or text to send, waiting for a device. */
-data class Outbox(val uris: List<Uri>, val text: String?, val names: List<String> = emptyList()) {
-    /** More items join at the end, skipping ones already here. `names` stays lined up with `uris`
-     *  ("" = a plain file under its own name), so a folder added after loose files keeps the right names. */
-    fun plus(more: List<Uri>, moreNames: List<String>? = null): Outbox {
+data class Outbox(
+    val uris: List<Uri>,
+    val text: String?,
+    val names: List<String> = emptyList(),
+    val kinds: List<String> = emptyList(),
+) {
+    /** More items join at the end, skipping ones already here. `names`/`kinds` stay lined up with `uris`. */
+    fun plus(more: List<Uri>, moreNames: List<String>? = null, moreKinds: List<String>? = null): Outbox {
         val have = uris.toHashSet()
         val fresh = more.withIndex().filter { (_, u) -> u !in have }
-        val padded = names + List((uris.size - names.size).coerceAtLeast(0)) { "" }
-        return copy(uris = uris + fresh.map { it.value }, names = padded + fresh.map { moreNames?.getOrNull(it.index) ?: "" })
+        val paddedNames = names + List((uris.size - names.size).coerceAtLeast(0)) { "" }
+        val paddedKinds = kinds + List((uris.size - kinds.size).coerceAtLeast(0)) { "file" }
+        return copy(
+            uris = uris + fresh.map { it.value },
+            names = paddedNames + fresh.map { moreNames?.getOrNull(it.index) ?: "" },
+            kinds = paddedKinds + fresh.map { moreKinds?.getOrNull(it.index) ?: "file" },
+        )
     }
 
     val label: String
