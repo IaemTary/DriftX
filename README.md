@@ -2,20 +2,29 @@
 
 Quick Share for Android & Windows, made to be quick.
 
-[![Build Status](https://github.com/IaemTary/DriftX/actions/workflows/android.yml/badge.svg)](https://github.com/IaemTary/DriftX/actions)
-[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[](https://github.com/IaemTary/DriftX/actions)
+[](LICENSE)
 
 DriftX sends files between your PC and any Android phone using Google's Quick Share protocol, so it works with the share sheet you already have. When both sides run Drift, it skips your Wi-Fi network and opens a direct link between the two devices instead, which in the original author's tests runs at whatever the radio can carry (50–60 MB/s on 5 GHz).
 
-<p align="center"><img src="docs/drift.png" alt="Drift on Windows (choosing a device, receiving over a direct link) and on Android" width="900"></p>
+## Screenshots
 
+<table>
+  <tr>
+    <td align="center" width="50%"><img src="docs/screenshots/1.png" width="340" alt="Pick a device" /></td>
+    <td align="center" width="50%"><img src="docs/screenshots/2.png" width="340" alt="Transfer progress" /></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><img src="docs/screenshots/3.png" width="340" alt="Cancelled and file results" /></td>
+    <td align="center" width="50%"><img src="docs/screenshots/4.png" width="340" alt="History" /></td>
+  </tr>
+</table>
 
 ## What's different in Drift X
 
 - UI Adjustment: Removed the white flashy background when transfer is complete, now stays black (white hurts the eyes dawg)
 - Selection : Ability to Select & send Folders (I mean comeon, why wasn't this there in the first place?), Media from Gallery, & Installed Apps
 - 32bit Support for budget phones
-
 
 ## Get it
 
