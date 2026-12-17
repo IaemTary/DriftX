@@ -86,6 +86,8 @@ class Transfer(
 
 enum class Visibility { TenMinutes, Always, Hidden }
 
+data class CustomFolder(val uri: String, val label: String)
+
 /** App state + the core. One per process; the UI observes it (Compose state, main thread only). */
 object Drift {
     private val main = Handler(Looper.getMainLooper())
@@ -112,6 +114,8 @@ object Drift {
     /** Preset folder when saveTree is null: "DriftX" (Download/DriftX), "Download", or "Quick Share". */
     var savePreset by mutableStateOf("DriftX")
         private set
+    /** Saved custom folders (up to 4). */
+    val customFolders = mutableStateListOf<CustomFolder>()
     /** Show the link type (Bluetooth, Wi-Fi Direct...) in the status line and transfer screen. */
     var linkDetails by mutableStateOf(false)
         private set
@@ -132,10 +136,32 @@ object Drift {
         name = prefs.getString("name", null)?.takeIf { it.isNotBlank() } ?: systemName()
         linkDetails = prefs.getBoolean("link_details", false)
         look = runCatching { Look.valueOf(prefs.getString("look", null) ?: "Ink") }.getOrDefault(Look.Ink)
+        savePreset = prefs.getString("save_preset", null) ?: "DriftX"
+        val persisted = app.contentResolver.persistedUriPermissions.map { it.uri.toString() }.toSet()
+        runCatching {
+            prefs.getString("custom_folders", null)?.let { raw ->
+                val arr = JSONArray(raw)
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val u = o.optString("uri")
+                    val lbl = o.optString("label")
+                    if (u.isNotEmpty() && u in persisted && customFolders.size < 4) {
+                        customFolders += CustomFolder(u, lbl.ifEmpty { labelForTree(Uri.parse(u)) })
+                    }
+                }
+            }
+        }
         // keep the picked folder only while we still hold its permission
         saveTree = prefs.getString("save_tree", null)?.let(Uri::parse)
             ?.takeIf { u -> app.contentResolver.persistedUriPermissions.any { it.uri == u && it.isWritePermission } }
-        savePreset = prefs.getString("save_preset", null) ?: "DriftX"
+        // migrate a previously saved single custom tree into customFolders
+        saveTree?.let { t ->
+            val u = t.toString()
+            if (customFolders.none { it.uri == u } && customFolders.size < 4) {
+                customFolders += CustomFolder(u, labelForTree(t))
+                saveCustomFolders()
+            }
+        }
         val c = Core { e -> main.post { onEvent(e) } }
         core = c
         multicast = (app.getSystemService(Context.WIFI_SERVICE) as WifiManager)
@@ -175,18 +201,74 @@ object Drift {
 
     /** A folder from the system picker, or null for Download/DriftX. */
     fun saveInto(tree: Uri?) {
-        val cr = app.contentResolver
-        saveTree?.let { old -> if (old != tree) runCatching { cr.releasePersistableUriPermission(old, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } }
-        if (tree != null) cr.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-        saveTree = tree
-        if (tree == null) savePreset = "DriftX"
-        prefs.edit().putString("save_tree", tree?.toString()).putString("save_preset", savePreset).apply()
+        if (tree == null) savePresetTo("DriftX") else addCustomFolder(tree)
     }
 
-    /** Choose one of the preset folders ("Download", "DriftX", "Quick Share"). */
-    fun savePresetTo(preset: String) {
+    private fun saveCustomFolders() {
+        val arr = JSONArray()
+        for (f in customFolders) arr.put(JSONObject().put("uri", f.uri).put("label", f.label))
+        prefs.edit().putString("custom_folders", arr.toString()).apply()
+    }
+
+    private fun labelForTree(t: Uri): String {
+        val id = runCatching { DocumentsContract.getTreeDocumentId(t) }.getOrNull() ?: return "Chosen folder"
+        if (t.authority == "com.android.externalstorage.documents") {
+            val (vol, path) = id.split(':', limit = 2).let { it[0] to it.getOrElse(1) { "" } }
+            val root = if (vol == "primary") "" else "SD card"
+            return listOf(root, path).filter { it.isNotEmpty() }.joinToString("/").ifEmpty { "Internal storage" }
+        }
+        val name = runCatching {
+            app.contentResolver.query(DocumentsContract.buildDocumentUriUsingTree(t, id), arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)
+                ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+        }.getOrNull() ?: return "Chosen folder"
+        return if (t.authority == "com.android.providers.downloads.documents" && name != "Download") "Download/$name" else name
+    }
+
+    /** Add or select a custom folder (max 4 saved). */
+    fun addCustomFolder(tree: Uri) {
         val cr = app.contentResolver
-        saveTree?.let { old -> runCatching { cr.releasePersistableUriPermission(old, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } }
+        runCatching { cr.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+        val uriStr = tree.toString()
+        val label = labelForTree(tree)
+        val existing = customFolders.indexOfFirst { it.uri == uriStr }
+        if (existing >= 0) {
+            customFolders[existing] = CustomFolder(uriStr, label)
+        } else if (customFolders.size < 4) {
+            customFolders += CustomFolder(uriStr, label)
+        }
+        saveCustomFolders()
+        saveTree = tree
+        prefs.edit().putString("save_tree", uriStr).putString("save_preset", savePreset).apply()
+    }
+
+    /** Switch to a saved custom folder. */
+    fun selectCustomFolder(uri: String) {
+        val u = Uri.parse(uri)
+        runCatching { app.contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+        saveTree = u
+        prefs.edit().putString("save_tree", uri).apply()
+    }
+
+    /** Remove a saved custom folder (only the × button calls this). */
+    fun removeCustomFolder(uri: String) {
+        val idx = customFolders.indexOfFirst { it.uri == uri }
+        if (idx < 0) return
+        customFolders.removeAt(idx)
+        saveCustomFolders()
+        runCatching {
+            app.contentResolver.releasePersistableUriPermission(
+                Uri.parse(uri),
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+        }
+        if (saveTree?.toString() == uri) {
+            saveTree = null
+            prefs.edit().putString("save_tree", null).putString("save_preset", savePreset).apply()
+        }
+    }
+
+    /** Choose one of the preset folders without deleting saved custom folders. */
+    fun savePresetTo(preset: String) {
         saveTree = null
         savePreset = preset
         prefs.edit().putString("save_tree", null).putString("save_preset", preset).apply()
@@ -203,19 +285,7 @@ object Drift {
                     else -> "Download/DriftX"
                 }
             }
-            val id = runCatching { DocumentsContract.getTreeDocumentId(t) }.getOrNull() ?: return "Chosen folder"
-            // Files' own storage: "primary:Documents/Work", or "<volume id>:<path>" on an SD card
-            if (t.authority == "com.android.externalstorage.documents") {
-                val (vol, path) = id.split(':', limit = 2).let { it[0] to it.getOrElse(1) { "" } }
-                val root = if (vol == "primary") "" else "SD card"
-                return listOf(root, path).filter { it.isNotEmpty() }.joinToString("/").ifEmpty { "Internal storage" }
-            }
-            // Other providers (the Downloads one gives ids like "msd:1484049"): ask for the folder's name
-            val name = runCatching {
-                app.contentResolver.query(DocumentsContract.buildDocumentUriUsingTree(t, id), arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)
-                    ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
-            }.getOrNull() ?: return "Chosen folder"
-            return if (t.authority == "com.android.providers.downloads.documents" && name != "Download") "Download/$name" else name
+            return customFolders.firstOrNull { it.uri == t.toString() }?.label ?: labelForTree(t)
         }
 
     /**

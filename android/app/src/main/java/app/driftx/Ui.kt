@@ -778,9 +778,9 @@ private fun SettingsSheet(close: () -> Unit, onPage: (Boolean) -> Unit) {
                 }
             }
         }
-        if (savingFolderOpen) {
-            SavingFolderDialog(onDismiss = { savingFolderOpen = false })
-        }
+    }
+    if (savingFolderOpen) {
+        SavingFolderDialog(onDismiss = { savingFolderOpen = false })
     }
     }
 }
@@ -809,16 +809,13 @@ private fun Modifier.dashedBorder(color: Color, width: Dp = 1.dp, dash: Dp = 10.
 private fun SavingFolderDialog(onDismiss: () -> Unit) {
     val p = LocalPal.current
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) {
-            runCatching { Drift.saveInto(uri) }
-            onDismiss()
-        }
+        if (uri != null) runCatching { Drift.addCustomFolder(uri) }
     }
-    val peek = rememberBackPeek(true) { onDismiss() }
+    BackHandler(enabled = true) { onDismiss() }
     Box(
         Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.78f))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onDismiss() }
-            .systemBarsPadding().padding(24.dp).backPeek(peek),
+            .systemBarsPadding().padding(24.dp),
         contentAlignment = Alignment.Center,
     ) {
         Column(
@@ -828,10 +825,9 @@ private fun SavingFolderDialog(onDismiss: () -> Unit) {
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                 .padding(horizontal = 20.dp, vertical = 22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             T("Saving Folder", 21.sp, p.fg, weight = 600, tracking = (-0.02).em)
-            Spacer(Modifier.height(2.dp))
             val presets = listOf(
                 "Download" to "Download",
                 "DriftX" to "Download/DriftX",
@@ -840,7 +836,7 @@ private fun SavingFolderDialog(onDismiss: () -> Unit) {
             for ((key, label) in presets) {
                 val selected = Drift.saveTree == null && Drift.savePreset == key
                 Box(
-                    Modifier.fillMaxWidth().height(54.dp)
+                    Modifier.fillMaxWidth().height(50.dp)
                         .clip(RoundedCornerShape(50))
                         .then(
                             if (selected) Modifier.background(p.fg)
@@ -852,27 +848,45 @@ private fun SavingFolderDialog(onDismiss: () -> Unit) {
                     T(label, 15.sp, if (selected) p.bg else p.fg, weight = 500, maxLines = 1)
                 }
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(4.dp))
             T("Custom Folder", 21.sp, p.fg, weight = 600, tracking = (-0.02).em)
-            Spacer(Modifier.height(2.dp))
-            val customSelected = Drift.saveTree != null
-            Box(
-                Modifier.fillMaxWidth().height(54.dp)
-                    .clip(RoundedCornerShape(50))
-                    .then(
-                        if (customSelected) Modifier.background(p.fg)
-                        else Modifier.dashedBorder(p.g2, 1.dp, 10.dp, 7.dp)
-                    )
-                    .clickable { pickFolder.launch(Drift.saveTree) },
-                contentAlignment = Alignment.Center,
-            ) {
-                T(
-                    if (customSelected) Drift.saveLabel else "Add location",
-                    15.sp,
-                    if (customSelected) p.bg else p.fg,
-                    weight = 500,
-                    maxLines = 1,
-                )
+            if (Drift.customFolders.size < 4) {
+                Box(
+                    Modifier.fillMaxWidth().height(50.dp)
+                        .clip(RoundedCornerShape(50))
+                        .then(Modifier.dashedBorder(p.g2, 1.dp, 10.dp, 7.dp))
+                        .clickable { pickFolder.launch(null) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    T("Add location", 15.sp, p.fg, weight = 500, maxLines = 1)
+                }
+            }
+            for (cf in Drift.customFolders) {
+                val selected = Drift.saveTree?.toString() == cf.uri
+                Row(
+                    Modifier.fillMaxWidth().height(50.dp)
+                        .clip(RoundedCornerShape(50))
+                        .then(
+                            if (selected) Modifier.background(p.fg)
+                            else Modifier.border(1.dp, p.g2, RoundedCornerShape(50))
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier.weight(1f).fillMaxSize()
+                            .clickable { Drift.selectCustomFolder(cf.uri); onDismiss() },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        T(cf.label, 15.sp, if (selected) p.bg else p.fg, weight = 500, maxLines = 1)
+                    }
+                    Box(
+                        Modifier.size(44.dp).clip(RoundedCornerShape(50))
+                            .clickable { Drift.removeCustomFolder(cf.uri) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CloseIcon(if (selected) p.bg else p.g1, Modifier.size(12.dp))
+                    }
+                }
             }
         }
     }
