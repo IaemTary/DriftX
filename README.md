@@ -15,8 +15,12 @@ DriftX sends files between your PC and any Android phone using Google's Quick Sh
     <td align="center" width="50%"><img src="docs/screenshots/2.png" width="340" alt="Transfer progress" /></td>
   </tr>
   <tr>
-    <td align="center" width="50%"><img src="docs/screenshots/3.png" width="340" alt="Cancelled and file results" /></td>
+    <td align="center" width="50%"><img src="docs/screenshots/3.png" width="340" alt="Cancelled and per-file results" /></td>
     <td align="center" width="50%"><img src="docs/screenshots/4.png" width="340" alt="History" /></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><img src="docs/screenshots/5.png" width="340" alt="Apps picker search with live filtering" /></td>
+    <td align="center" width="50%"><img src="docs/screenshots/6.png" width="340" alt="Release notes and updater" /></td>
   </tr>
 </table>
 
