@@ -952,42 +952,128 @@ private fun AppsSheet(close: () -> Unit) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { installedApps(ctx) }.getOrDefault(emptyList()) }
     }
     val picked = remember { mutableStateListOf<String>() }
+    var searchOpen by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    val list = apps
+    BackHandler(enabled = searchOpen) {
+        if (query.isNotEmpty()) query = "" else { searchOpen = false; focusManager.clearFocus() }
+    }
+    LaunchedEffect(searchOpen, list) {
+        if (searchOpen && list != null) {
+            delay(60)
+            runCatching { focus.requestFocus() }
+        }
+    }
     Column(Modifier.fillMaxSize().background(p.bg).systemBarsPadding().padding(start = 20.dp, end = 20.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             T("Apps", 17.sp, weight = 600, tracking = (-0.02).em)
             Spacer(Modifier.weight(1f))
             T("Close", 13.sp, p.g1, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { close() }.padding(8.dp))
         }
-        val list = apps
         if (list == null) {
             T("Loading…", 13.sp, p.g1, modifier = Modifier.padding(top = 24.dp))
         } else {
-            LazyColumn(Modifier.weight(1f).padding(top = 8.dp)) {
-                items(list, key = { it.pkg }) { a ->
-                    val on = a.pkg in picked
-                    val icon by produceState<ImageBitmap?>(null, a.pkg) {
-                        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { appIcon(ctx, a.pkg) }.getOrNull() }
-                    }
-                    Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                            .clickable { if (on) picked.remove(a.pkg) else picked.add(a.pkg) }
-                            .padding(vertical = 8.dp, horizontal = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(Modifier.size(40.dp)) { icon?.let { Image(it, null, Modifier.size(40.dp)) } }
-                        Spacer(Modifier.width(14.dp))
-                        Column(Modifier.weight(1f)) {
-                            T(a.label, 15.sp, weight = 500, maxLines = 1)
-                            T(size(a.apks.sumOf { it.length() }) + (if (a.apks.size > 1) " · ${a.apks.size} parts" else ""), 12.sp, p.g1, maxLines = 1)
+            val trimmed = query.trim()
+            val filtered = remember(list, trimmed) {
+                if (trimmed.isEmpty()) list else list.filter { it.label.startsWith(trimmed, ignoreCase = true) }
+            }
+            if (filtered.isEmpty()) {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    T("No apps match “$trimmed”", 13.sp, p.g1)
+                }
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(3),
+                    modifier = Modifier.weight(1f).padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    gridItems(filtered, key = { it.pkg }) { a ->
+                        val on = a.pkg in picked
+                        val icon by produceState<ImageBitmap?>(null, a.pkg) {
+                            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { appIcon(ctx, a.pkg) }.getOrNull() }
                         }
-                        T(if (on) "●" else "○", 18.sp, if (on) p.fg else p.g2)
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                                .background(if (on) p.fg.copy(alpha = 0.10f) else Color.Transparent)
+                                .border(1.dp, if (on) p.fg else Color.Transparent, RoundedCornerShape(14.dp))
+                                .clickable { if (on) picked.remove(a.pkg) else picked.add(a.pkg) }
+                                .padding(vertical = 10.dp, horizontal = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Box(Modifier.size(46.dp)) {
+                                icon?.let { Image(it, null, Modifier.size(46.dp)) }
+                                if (on) {
+                                    Box(
+                                        Modifier.align(Alignment.TopEnd).size(16.dp).clip(RoundedCornerShape(50)).background(p.fg),
+                                        contentAlignment = Alignment.Center,
+                                    ) { T("✓", 9.sp, p.bg, weight = 700) }
+                                }
+                            }
+                            T(a.label, 12.sp, p.fg, weight = 500, maxLines = 1)
+                            T(size(a.apks.sumOf { it.length() }) + (if (a.apks.size > 1) " · ${a.apks.size} parts" else ""), 10.sp, p.g1, maxLines = 1)
+                        }
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 24.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (!searchOpen) {
+                    Row(
+                        Modifier.clip(RoundedCornerShape(50)).border(1.dp, p.g2, RoundedCornerShape(50))
+                            .clickable { searchOpen = true }
+                            .padding(horizontal = 16.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        SearchIcon(p.fg, Modifier.size(15.dp))
+                        T("Search", 14.sp, p.fg, weight = 500, maxLines = 1)
+                    }
+                    Spacer(Modifier.weight(1f))
+                } else {
+                    Row(
+                        Modifier.weight(1f).clip(RoundedCornerShape(50)).background(p.fg.copy(alpha = 0.08f))
+                            .border(1.dp, p.g2, RoundedCornerShape(50)).padding(horizontal = 4.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            Modifier.size(32.dp).clip(RoundedCornerShape(50)).clickable {
+                                if (query.isNotEmpty()) query = "" else { searchOpen = false; focusManager.clearFocus() }
+                            },
+                            contentAlignment = Alignment.Center,
+                        ) { BackIcon(p.fg, Modifier.size(16.dp)) }
+                        Box(Modifier.weight(1f).padding(horizontal = 2.dp), contentAlignment = Alignment.CenterStart) {
+                            BasicTextField(
+                                value = query,
+                                onValueChange = { query = it },
+                                singleLine = true,
+                                textStyle = TextStyle(color = p.fg, fontSize = 14.sp, fontFamily = Geist, fontWeight = FontWeight(500)),
+                                cursorBrush = SolidColor(p.fg),
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                            )
+                            if (query.isEmpty()) {
+                                T("Search apps", 14.sp, p.g1.copy(alpha = 0.55f), weight = 400, maxLines = 1)
+                            }
+                        }
+                        if (query.isNotEmpty()) {
+                            Box(
+                                Modifier.size(30.dp).clip(RoundedCornerShape(50)).clickable { query = "" },
+                                contentAlignment = Alignment.Center,
+                            ) { CloseIcon(p.g1, Modifier.size(11.dp)) }
+                        }
+                    }
+                }
                 Pill(
                     if (picked.isEmpty()) "Pick apps to send" else "Send ${picked.size} app${if (picked.size == 1) "" else "s"}",
                     primary = picked.isNotEmpty(),
+                    tight = true,
                 ) {
                     if (picked.isEmpty()) return@Pill
                     val uris = ArrayList<Uri>()
@@ -996,13 +1082,12 @@ private fun AppsSheet(close: () -> Unit) {
                         val label = fileSafe(a.label)
                         for (f in a.apks) {
                             uris += Uri.fromFile(f)
-                            // a plain app is one .apk; a bundle goes as a folder of its parts
                             names += if (a.apks.size == 1) "$label.apk" else "$label/${f.name}"
                         }
                     }
                     val box = Drift.outbox
                     if (box != null && box.text == null) {
-                        Drift.outbox = box.plus(uris, names)   // from the Pick screen: they join what's already chosen
+                        Drift.outbox = box.plus(uris, names)
                     } else {
                         Drift.outbox = Outbox(uris, null, names)
                         Drift.scan(true)
@@ -1011,6 +1096,37 @@ private fun AppsSheet(close: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SearchIcon(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val r = size.minDimension * 0.34f
+        val c = Offset(size.width * 0.43f, size.height * 0.43f)
+        val stroke = size.minDimension * 0.11f
+        drawCircle(color, r, c, style = Stroke(width = stroke, cap = StrokeCap.Round))
+        drawLine(color, Offset(c.x + r * 0.72f, c.y + r * 0.72f), Offset(size.width * 0.90f, size.height * 0.90f), strokeWidth = stroke, cap = StrokeCap.Round)
+    }
+}
+
+@Composable
+private fun BackIcon(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val w = size.minDimension * 0.11f
+        val y = size.height / 2
+        drawLine(color, Offset(size.width * 0.15f, y), Offset(size.width * 0.88f, y), w, StrokeCap.Round)
+        drawLine(color, Offset(size.width * 0.42f, size.height * 0.20f), Offset(size.width * 0.15f, y), w, StrokeCap.Round)
+        drawLine(color, Offset(size.width * 0.15f, y), Offset(size.width * 0.42f, size.height * 0.80f), w, StrokeCap.Round)
+    }
+}
+
+@Composable
+private fun CloseIcon(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val w = size.minDimension * 0.14f
+        drawLine(color, Offset(size.width * 0.15f, size.height * 0.15f), Offset(size.width * 0.85f, size.height * 0.85f), w, StrokeCap.Round)
+        drawLine(color, Offset(size.width * 0.85f, size.height * 0.15f), Offset(size.width * 0.15f, size.height * 0.85f), w, StrokeCap.Round)
     }
 }
 
