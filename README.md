@@ -10,7 +10,7 @@ DriftX sends files between your PC and any Android phone using Google's Quick Sh
 <p align="center"><img src="docs/drift.png" alt="Drift on Windows (choosing a device, receiving over a direct link) and on Android" width="900"></p>
 
 
-## What's different in DriftX
+## What's different in Drift X
 
 - UI Adjustment: Removed the white flashy background when transfer is complete, now stays black (white hurts the eyes dawg)
 - Selection : Ability to Select & send Folders (I mean comeon, why wasn't this there in the first place?), Media from Gallery, & Installed Apps
@@ -19,23 +19,23 @@ DriftX sends files between your PC and any Android phone using Google's Quick Sh
 
 ## Get it
 
-- **Android 12 or newer (optional):** download `DriftX.apk` from [Releases](https://github.com/IaemTary/DriftX/releases/latest) and allow installs from your browser or file manager when asked. You don't need it to receive from a phone, since stock Quick Share talks to Drift fine. It's what turns on the fast direct link.
+- **Android 12 or newer (optional):** download `DriftX.apk` from [Releases](https://github.com/IaemTary/DriftX/releases/latest) and allow installs from your browser or file manager when asked. You don't need it to receive from a phone, since stock Quick Share talks to Drift X fine. It's what turns on the fast direct link.
 - **Windows 10 or 11 (64-bit):** this fork doesn't publish a Windows installer yet. You can build it from source (see below), or use the original's `Drift-win-Setup.exe` from [dan-el-7/drift Releases](https://github.com/dan-el-7/drift/releases/latest), which doesn't include this fork's changes. It isn't code-signed, so SmartScreen will warn you. Click **More info → Run anyway**.
 
 ## Using it
 
-- **Receive.** Leave Drift open (or in the tray). On the phone, share something → Quick Share → pick your PC. Check the code matches, then accept.
+- **Receive.** Leave Drift X open (or in the tray). On the phone, share something → Quick Share → pick your PC. Check the code matches, then accept.
 - **Send.** Drop files onto the window, or click **Send files**, and tap a device.
-- **Trust a device.** On a request from a Drift device, choose **Always accept** and it won't ask again.
-- **On Android** there's a Quick Settings tile that makes you visible for 10 minutes, and Drift shows up in the share sheet and in "Open with".
+- **Trust a device.** On a request from a Drift X device, choose **Always accept** and it won't ask again.
+- **On Android** there's a Quick Settings tile that makes you visible for 10 minutes, and Drift X shows up in the share sheet and in "Open with".
 
 If something gets stuck, Settings has **Restart Bluetooth** (on the PC) and a Wi-Fi Direct **Reset pairing** (on both). Turning Bluetooth off and on fixes most of the rest.
 
-Quit Google's own Quick Share app on the PC while using Drift, or phones may find it instead.
+Quit Google's own Quick Share app on the PC while using Drift X, or phones may find it instead.
 
 ## If something goes wrong
 
-Grab the log right after it happens. Drift starts a fresh one each time it opens, so restarting first loses it.
+Grab the log right after it happens. Drift X starts a fresh one each time it opens, so restarting first loses it.
 
 **Windows** (PowerShell): copies it to your Desktop.
 
@@ -69,7 +69,7 @@ GitHub Actions does the Android build for you: every push to `main` produces `Dr
 
 ## Thanks
 
-DriftX is a fork of [Drift](https://github.com/dan-el-7/drift) by dan-el-7, who wrote the app and everything it runs on. Drift is its own implementation, but it wouldn't exist without the people who figured out Quick Share first:
+Drift X is a fork of [Drift](https://github.com/dan-el-7/drift) by dan-el-7, who wrote the app and everything it runs on. Drift is its own implementation, but it wouldn't exist without the people who figured out Quick Share first:
 
 - [NearDrop](https://github.com/grishka/NearDrop) by grishka, whose write-up of the protocol made all of this approachable.
 - [rquickshare](https://github.com/Martichou/rquickshare) by Martichou, for showing a Rust take on it.
