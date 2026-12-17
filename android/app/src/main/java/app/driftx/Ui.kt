@@ -108,6 +108,8 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.BasicText
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 
@@ -1116,9 +1118,9 @@ private fun AppsSheet(close: () -> Unit) {
                                 }
                                 val byPkg = currentList.associateBy { it.pkg }
                                 val appDir = java.io.File(ctx.cacheDir, "apps").apply { mkdirs() }
-                                val packedItems = selectedPkgs.map { pkg ->
-                                    kotlinx.coroutines.async(kotlinx.coroutines.Dispatchers.IO) {
-                                        val a = byPkg[pkg] ?: return@async emptyList()
+                                val packedItems: List<Triple<Uri, String, String>> = selectedPkgs.map { pkg ->
+                                    async {
+                                        val a = byPkg[pkg] ?: return@async emptyList<Triple<Uri, String, String>>()
                                         val label = fileSafe(a.label)
                                         if (a.apks.size == 1) {
                                             listOf(Triple(Uri.fromFile(a.apks[0]), "$label.apk", "app|${a.pkg}|$label"))
