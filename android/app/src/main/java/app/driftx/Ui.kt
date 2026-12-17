@@ -812,6 +812,25 @@ private fun SavingFolderDialog(onDismiss: () -> Unit) {
         if (uri != null) runCatching { Drift.addCustomFolder(uri) }
     }
     BackHandler(enabled = true) { onDismiss() }
+
+    val count = Drift.customFolders.size
+    val remaining = (4 - count).coerceAtLeast(0)
+    var showMaxReached by remember(count) { mutableStateOf(true) }
+    LaunchedEffect(count) {
+        if (count >= 4) {
+            showMaxReached = true
+            delay(2000)
+            showMaxReached = false
+        } else {
+            showMaxReached = true
+        }
+    }
+    val maxAlpha by animateFloatAsState(
+        targetValue = if (count >= 4 && !showMaxReached) 0f else 1f,
+        animationSpec = tween(400),
+        label = "maxAlpha",
+    )
+
     Box(
         Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.78f))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onDismiss() }
@@ -842,7 +861,7 @@ private fun SavingFolderDialog(onDismiss: () -> Unit) {
                             if (selected) Modifier.background(p.fg)
                             else Modifier.border(1.dp, p.g2, RoundedCornerShape(50))
                         )
-                        .clickable { Drift.savePresetTo(key); onDismiss() },
+                        .clickable { Drift.savePresetTo(key) },
                     contentAlignment = Alignment.Center,
                 ) {
                     T(label, 15.sp, if (selected) p.bg else p.fg, weight = 500, maxLines = 1)
@@ -850,7 +869,12 @@ private fun SavingFolderDialog(onDismiss: () -> Unit) {
             }
             Spacer(Modifier.height(4.dp))
             T("Custom Folder", 21.sp, p.fg, weight = 600, tracking = (-0.02).em)
-            if (Drift.customFolders.size < 4) {
+            T(
+                if (count >= 4) "max reached" else "max = $remaining",
+                12.5.sp, p.g1, weight = 500,
+                modifier = Modifier.graphicsLayer { alpha = maxAlpha },
+            )
+            if (count < 4) {
                 Box(
                     Modifier.fillMaxWidth().height(50.dp)
                         .clip(RoundedCornerShape(50))
@@ -870,7 +894,7 @@ private fun SavingFolderDialog(onDismiss: () -> Unit) {
                             if (selected) Modifier.background(p.fg)
                             else Modifier.border(1.dp, p.g2, RoundedCornerShape(50))
                         )
-                        .clickable { Drift.selectCustomFolder(cf.uri); onDismiss() },
+                        .clickable { Drift.selectCustomFolder(cf.uri) },
                     contentAlignment = Alignment.Center,
                 ) {
                     T(
