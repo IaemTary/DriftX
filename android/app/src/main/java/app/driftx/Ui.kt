@@ -141,7 +141,7 @@ private fun T(
 )
 
 @Composable
-private fun Pill(label: String, primary: Boolean = false, modifier: Modifier = Modifier, tight: Boolean = false, onClick: () -> Unit) {
+private fun Pill(label: String, primary: Boolean = false, soft: Boolean = false, modifier: Modifier = Modifier, tight: Boolean = false, onClick: () -> Unit) {
     val p = LocalPal.current
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
@@ -150,7 +150,13 @@ private fun Pill(label: String, primary: Boolean = false, modifier: Modifier = M
         modifier
             .graphicsLayer { scaleX = s; scaleY = s }
             .clip(RoundedCornerShape(50))
-            .then(if (primary) Modifier.background(p.fg) else Modifier.border(1.dp, p.g2, RoundedCornerShape(50)))
+            .then(
+                when {
+                    primary -> Modifier.background(p.fg)
+                    soft -> Modifier.background(p.g2)
+                    else -> Modifier.border(1.dp, p.g2, RoundedCornerShape(50))
+                }
+            )
             .clickable(src, null, onClick = onClick)
             .padding(horizontal = if (tight) 8.dp else 18.dp, vertical = 11.dp),
         contentAlignment = Alignment.Center,
@@ -457,7 +463,7 @@ private fun Home() {
         val w = Modifier.width(96.dp)
         Pill(when (Drift.visibility) { Visibility.TenMinutes -> "10 min"; Visibility.Always -> "Always"; Visibility.Hidden -> "Hidden" }, modifier = w) { Drift.show(next) }
         Pill("Files", modifier = w) { pickFiles.launch(arrayOf("*/*")) }
-        Pill("Folder", primary = true, modifier = w) { pickFolder.launch(null) }
+        Pill("Folder", soft = true, modifier = w) { pickFolder.launch(null) }
     }
     Spacer(Modifier.height(2.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -957,6 +963,18 @@ private fun AppsSheet(close: () -> Unit) {
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val list = apps
+    var restored by remember { mutableStateOf(false) }
+    LaunchedEffect(list) {
+        if (list != null && !restored) {
+            restored = true
+            val existing = Drift.outbox?.uris?.mapNotNull { it.path }?.toHashSet().orEmpty()
+            if (existing.isNotEmpty()) {
+                for (a in list) {
+                    if (a.apks.any { it.absolutePath in existing } && a.pkg !in picked) picked.add(a.pkg)
+                }
+            }
+        }
+    }
     BackHandler(enabled = searchOpen) {
         if (query.isNotEmpty()) query = "" else { searchOpen = false; focusManager.clearFocus() }
     }
@@ -1087,7 +1105,17 @@ private fun AppsSheet(close: () -> Unit) {
                     }
                     val box = Drift.outbox
                     if (box != null && box.text == null) {
-                        Drift.outbox = box.plus(uris, names)
+                        val apkPaths = list.flatMap { it.apks }.map { it.absolutePath }.toHashSet()
+                        val keepUris = ArrayList<Uri>()
+                        val keepNames = ArrayList<String>()
+                        box.uris.forEachIndexed { idx, u ->
+                            if (u.path !in apkPaths) {
+                                keepUris += u
+                                keepNames += box.names.getOrNull(idx) ?: ""
+                            }
+                        }
+                        Drift.outbox = Outbox(keepUris + uris, null, keepNames + names)
+                        if (Drift.outbox?.uris?.isNotEmpty() == true) Drift.scan(true)
                     } else {
                         Drift.outbox = Outbox(uris, null, names)
                         Drift.scan(true)
