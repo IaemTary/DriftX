@@ -319,7 +319,7 @@ object Drift {
     private fun categoryForName(name: String): String {
         val ext = name.substringAfterLast('.', "").lowercase()
         return when (ext) {
-            "apk", "apks", "xapk", "apkm", "obb", "exe", "msi", "msix", "appx", "dmg", "pkg", "deb", "rpm" -> "Apps"
+            "apk", "apks", "xapk", "apkm", "obb", "aab", "ipa", "app", "exe", "msi", "msix", "msixbundle", "appx", "appxbundle", "dmg", "pkg", "deb", "rpm" -> "Apps"
             "zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz", "zst", "lz4", "iso", "cab" -> "Compressed"
             "mp4", "mkv", "webm", "avi", "mov", "wmv", "flv", "m4v", "3gp", "3g2", "ts", "mts", "m2ts", "mpg", "mpeg", "ogv", "rmvb", "asf", "vob" -> "Videos"
             "jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "heif", "tif", "tiff", "svg", "raw", "dng", "cr2", "nef", "arw", "orf", "rw2", "avif", "jfif" -> "Photos"
