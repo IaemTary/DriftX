@@ -2,6 +2,7 @@ name: Build Windows
 on:
   push:
     tags: [ "v*" ]
+    branches: [ "main" ]
   workflow_dispatch:
 
 permissions:
@@ -9,7 +10,7 @@ permissions:
 
 jobs:
   windows:
-    if: github.ref != 'refs/tags/v1.4'
+    if: (github.ref_type == 'tag' || contains(github.event.head_commit.message, '[win]') || github.event_name == 'workflow_dispatch') && github.ref != 'refs/tags/v1.4'
     runs-on: windows-latest
     env:
       GH_TOKEN: ${{ github.token }}
