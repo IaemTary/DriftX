@@ -60,9 +60,10 @@ public sealed class StageModel
         else Pin = null;
         if (mode == StageMode.Done)
         {
+            // Keep the dark screen as-is (no white flood): only complete the ring.
             P.Go(1, "snappy");
-            Puff.Snap(Rb).Go(Math.Sqrt(W * W + H * H) * 0.68, "puff");
-            Fill.Go(1);
+            Puff.Go(0);
+            Fill.Go(0);
         }
         else
         {

@@ -461,7 +461,7 @@ public sealed partial class MainWindow : Window
         _doneTimer?.Stop();
         if (route == Route.Done)
         {
-            _invertTimer = Once(D.ReducedMotion ? 0 : 150, () => { if (_route == Route.Done) SetInverted(true); });
+            // Dark mode only: keep the screen black, no white flood/inversion.
             _doneTimer = Once(6000, () => { if (_route == Route.Done) Go(Route.Home); });
         }
 
