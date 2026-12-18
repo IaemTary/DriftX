@@ -96,6 +96,24 @@ public sealed class StageModel
 
     public void ClearNodes() => Nodes.Clear();
 
+    /// Call when the window resizes: moves Cx/Cy/W/H and re-aims anything Pose() pinned to the old size.
+    public void SetSize(double w, double h)
+    {
+        if (w <= 0 || h <= 0) return;
+        if (Math.Abs(W - w) < 0.5 && Math.Abs(H - h) < 0.5) return;
+        W = w; H = h; Cx = w / 2; Cy = h / 2;
+        if (Mode is StageMode.Pin or StageMode.Ring) PeerY.Go(Cy - 146, "drop");
+        for (var i = 0; i < Nodes.Count; i++)
+        {
+            var n = Nodes[i];
+            var a = Angles[i % Angles.Length] * Math.PI / 180;
+            n.Tx = Cx + Math.Cos(a) * 112;
+            n.Ty = Cy + Math.Sin(a) * 112;
+        }
+        if (Mode == StageMode.Done)
+            Puff.Go(Math.Sqrt(W * W + H * H) * 0.68, "puff");
+    }
+
     /// The self-eating ring: outer edge R -> Rb (slow, then the swallow), inner edge -> 0.
     public static (double Ro, double Ri) RingGeo(double p, double w = 1.5) =>
         (R + (Rb - R) * Math.Pow(p, 1.6), (R - w) * (1 - p));

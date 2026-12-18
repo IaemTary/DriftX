@@ -2006,10 +2006,9 @@ public sealed partial class MainWindow : Window
         _last = now;
         if (now - _reducedCheck > 1) { _reducedCheck = now; _reducedCache = D.ReducedMotion; }
         _m.Reduced = _reducedCache;
-        _m.W = Root.ActualWidth > 0 ? Root.ActualWidth : (StageCanvas.ActualWidth > 0 ? StageCanvas.ActualWidth : 380);
-        _m.H = Root.ActualHeight > 0 ? Root.ActualHeight : (StageCanvas.ActualHeight > 0 ? StageCanvas.ActualHeight : 520);
-        _m.Cx = _m.W / 2;
-        _m.Cy = _m.H / 2;
+        var wNow = Root.ActualWidth > 0 ? Root.ActualWidth : (StageCanvas.ActualWidth > 0 ? StageCanvas.ActualWidth : 380);
+        var hNow = Root.ActualHeight > 0 ? Root.ActualHeight : (StageCanvas.ActualHeight > 0 ? StageCanvas.ActualHeight : 520);
+        _m.SetSize(wNow, hNow);
 
         var f = _focus;
         if (_route == Route.Transfer && f != null)
@@ -2034,6 +2033,8 @@ public sealed partial class MainWindow : Window
         foreach (var n in _m.Nodes)
             if (n.Tag is Button b)
             {
+                Canvas.SetLeft(b, n.Tx - 60);
+                Canvas.SetTop(b, n.Ty - 22);
                 // the label arrives once the drop has pinched off and settled
                 b.Opacity = Sp.Clamp((n.K.X - 0.8) / 0.2) * Sp.Clamp(n.A.X);
                 b.IsHitTestVisible = n.A.To > 0;
