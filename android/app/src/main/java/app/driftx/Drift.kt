@@ -316,15 +316,42 @@ object Drift {
         return f
     }
 
-    private fun moveToPreset(preset: String, path: String, done: (Uri?) -> Unit) = Thread {
+    private fun categoryForName(name: String): String {
+        val ext = name.substringAfterLast('.', "").lowercase()
+        return when (ext) {
+            "apk", "apks", "xapk", "apkm", "obb", "exe", "msi", "msix", "appx", "dmg", "pkg", "deb", "rpm" -> "Apps"
+            "zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz", "zst", "lz4", "iso", "cab" -> "Compressed"
+            "mp4", "mkv", "webm", "avi", "mov", "wmv", "flv", "m4v", "3gp", "3g2", "ts", "mts", "m2ts", "mpg", "mpeg", "ogv", "rmvb", "asf", "vob" -> "Videos"
+            "jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "heif", "tif", "tiff", "svg", "raw", "dng", "cr2", "nef", "arw", "orf", "rw2", "avif", "jfif" -> "Photos"
+            "mp3", "m4a", "aac", "wav", "flac", "ogg", "oga", "opus", "wma", "amr", "mid", "midi", "mka", "aiff", "ape" -> "Audio"
+            "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "md", "csv", "tsv", "epub", "mobi", "rtf", "odt", "ods", "odp" -> "Documents"
+            else -> "Other"
+        }
+    }
+
+    private fun moveToPreset(preset: String, path: String, categorize: Boolean, done: (Uri?) -> Unit) = Thread {
         runCatching {
             val f = File(path)
             val destRoot = presetDir(preset)
             destRoot.mkdirs()
             val rel = runCatching { f.parentFile!!.relativeTo(downloadDir).path }.getOrDefault("")
-            val destParent = if (rel.isNotEmpty() && rel != ".") File(destRoot, rel).apply { mkdirs() } else destRoot
-            val dest = uniqueFile(destParent, f.name)
-            val finalPath = if (f.renameTo(dest)) {
+            val cleanRel = if (rel == ".") "" else rel
+            val destParent = if (categorize) {
+                val cat = categoryForName(f.name)
+                val base = File(destRoot, cat).apply { mkdirs() }
+                when {
+                    cleanRel.isEmpty() || cleanRel == cat -> base
+                    cleanRel.startsWith("$cat/") -> File(destRoot, cleanRel).apply { mkdirs() }
+                    else -> File(base, cleanRel).apply { mkdirs() }
+                }
+            } else {
+                if (cleanRel.isNotEmpty()) File(destRoot, cleanRel).apply { mkdirs() } else destRoot
+            }
+            val candidate = File(destParent, f.name)
+            val dest = if (f.canonicalPath == candidate.canonicalPath) f else uniqueFile(destParent, f.name)
+            val finalPath = if (f.canonicalPath == dest.canonicalPath) {
+                dest.absolutePath
+            } else if (f.renameTo(dest)) {
                 dest.absolutePath
             } else {
                 f.inputStream().use { inp -> dest.outputStream().use { out -> inp.copyTo(out, 1 shl 20) } }
@@ -810,16 +837,15 @@ object Drift {
                         savingFiles--
                         VisibleService.transferChanged()
                     }
-                } else if (preset != "DriftX") {
+                } else {
+                    val categorize = preset == "DriftX" || preset == "Quick Share"
                     savingFiles++
                     VisibleService.transferChanged()
-                    moveToPreset(preset, path) { uri ->
+                    moveToPreset(preset, path, categorize) { uri ->
                         if (uri != null && t != null) main.post { t.savedUris += uri }
                         savingFiles--
                         VisibleService.transferChanged()
                     }
-                } else {
-                    MediaScannerConnection.scanFile(app, arrayOf(path), null) { _, uri -> if (uri != null && t != null) main.post { t.savedUris += uri } }
                 }
             }
             // a send that ended before it reached the other device (couldn't connect): release it and say so
