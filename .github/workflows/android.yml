@@ -4,6 +4,14 @@ on:
   push:
     branches: [ "main" ]
     tags: [ "v*" ]
+    # edits that can't change the Android app don't need a build (tag pushes are never filtered, so releases still publish)
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'LICENSE'
+      - 'NOTICE'
+      - 'installer/**'
+      - 'ui/windows/**'
   workflow_dispatch:
 
 permissions:
