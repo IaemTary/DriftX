@@ -776,7 +776,7 @@ private fun SettingsSheet(close: () -> Unit, onPage: (Boolean) -> Unit) {
                 T("If file exists", 13.sp, p.g1)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for ((mode, label) in listOf("rename" to "Rename", "overwrite" to "Overwrite", "skip" to "Skip"))
-                        Pill(label, primary = Drift.collisionMode == mode, modifier = Modifier.weight(1f), tight = true) { Drift.setCollisionMode(mode) }
+                        Pill(label, primary = Drift.collisionMode == mode, modifier = Modifier.weight(1f), tight = true) { Drift.useCollisionMode(mode) }
                 }
             }
             Setting("Link details", if (Drift.linkDetails) "On" else "Off", "Shows how each transfer travels: Bluetooth, Wi-Fi Direct or your network.") {

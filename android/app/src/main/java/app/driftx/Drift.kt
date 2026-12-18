@@ -235,7 +235,7 @@ object Drift {
         prefs.edit().putString("look", l.name).apply()
     }
 
-    fun setCollisionMode(mode: String) {
+    fun useCollisionMode(mode: String) {
         collisionMode = mode
         prefs.edit().putString("collision_mode", mode).apply()
     }
