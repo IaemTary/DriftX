@@ -336,16 +336,13 @@ object Drift {
             destRoot.mkdirs()
             val rel = runCatching { f.parentFile!!.relativeTo(downloadDir).path }.getOrDefault("")
             val cleanRel = if (rel == ".") "" else rel
-            val destParent = if (categorize) {
-                val cat = categoryForName(f.name)
-                val base = File(destRoot, cat).apply { mkdirs() }
-                when {
-                    cleanRel.isEmpty() || cleanRel == cat -> base
-                    cleanRel.startsWith("$cat/") -> File(destRoot, cleanRel).apply { mkdirs() }
-                    else -> File(base, cleanRel).apply { mkdirs() }
-                }
-            } else {
-                if (cleanRel.isNotEmpty()) File(destRoot, cleanRel).apply { mkdirs() } else destRoot
+            val destParent = when {
+                // Download (primary) or custom folder: just preserve any folder structure
+                !categorize -> if (cleanRel.isNotEmpty()) File(destRoot, cleanRel).apply { mkdirs() } else destRoot
+                // Loose file (Files/Media/Apps picker): sort by extension into Apps/Compressed/Videos/...
+                cleanRel.isEmpty() -> File(destRoot, categoryForName(f.name)).apply { mkdirs() }
+                // Sent inside a folder: keep the sender's folder intact instead of splitting it by type
+                else -> File(destRoot, cleanRel).apply { mkdirs() }
             }
             val candidate = File(destParent, f.name)
             val dest = if (f.canonicalPath == candidate.canonicalPath) f else uniqueFile(destParent, f.name)
