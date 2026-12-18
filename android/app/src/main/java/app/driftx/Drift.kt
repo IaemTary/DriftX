@@ -390,7 +390,8 @@ object Drift {
             val destRoot = presetDir(preset)
             destRoot.mkdirs()
             val rel = runCatching { f.parentFile!!.relativeTo(downloadDir).path }.getOrDefault("")
-            val safeRel = sanitizeRelPath(rel)
+            var safeRel = sanitizeRelPath(rel)
+            if (safeRel == "file" || safeRel.startsWith("file/")) safeRel = safeRel.removePrefix("file").trimStart('/')
             val name = sanitizeFileName(f.name)
             val destParent = when {
                 !categorize -> if (safeRel.isNotEmpty()) File(destRoot, safeRel).apply { mkdirs() } else destRoot
@@ -457,7 +458,8 @@ object Drift {
             val cr = app.contentResolver
             var parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
             val rel = runCatching { f.parentFile!!.relativeTo(downloadDir).path }.getOrDefault("")
-            val safeRel = sanitizeRelPath(rel)
+            var safeRel = sanitizeRelPath(rel)
+            if (safeRel == "file" || safeRel.startsWith("file/")) safeRel = safeRel.removePrefix("file").trimStart('/')
             synchronized(treeLock) {
                 for (part in safeRel.split('/').filter { it.isNotBlank() && it != "." }) parent = childDir(tree, parent, part)
             }
@@ -1017,7 +1019,7 @@ object Drift {
             }
             "device_lost" -> devices.removeAll { it.id == e.optString("id") }
             "incoming" -> {
-                val files = e.optJSONArray("files").items { FileItem(sanitizeRelPath(it.optString("name")).ifBlank { "file" }, it.optLong("size")) }
+                val files = e.optJSONArray("files").items { FileItem(sanitizeRelPath(it.optString("name")), it.optLong("size")) }
                 val t = Transfer(
                     share, true, e.optString("from", "A device"), files, e.optString("pin").ifEmpty { null },
                     drift = e.optBoolean("drift"), trusted = e.optBoolean("trusted"),
@@ -1032,7 +1034,7 @@ object Drift {
                 val t = find(share) ?: run {
                     val p = pendingSends.removeFirstOrNull()
                     if (p != null) sendsByShare[share] = p
-                    Transfer(share, false, e.optString("name"), e.optJSONArray("files").items { FileItem(sanitizeRelPath(it.optString("name")).ifBlank { "file" }, it.optLong("size")) }, null, texts = p?.texts ?: 0, textKind = p?.kind).also {
+                    Transfer(share, false, e.optString("name"), e.optJSONArray("files").items { FileItem(sanitizeRelPath(it.optString("name")), it.optLong("size")) }, null, texts = p?.texts ?: 0, textKind = p?.kind).also {
                         it.state = TState.Waiting
                         it.sent = p?.box
                         transfers.add(0, it)
