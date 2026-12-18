@@ -36,7 +36,7 @@ jobs:
           }
         shell: pwsh
       - name: Zip portable build
-        run: Compress-Archive -Path dist/win/* -DestinationPath dist/DriftX-win-x64.zip -Force
+        run: Compress-Archive -Path dist/win/* -DestinationPath dist/DriftX-win-x64-portable.zip -Force
         shell: pwsh
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
@@ -44,12 +44,12 @@ jobs:
           name: DriftX-win-x64
           path: |
             dist/win/DriftX.exe
-            dist/DriftX-win-x64.zip
+            dist/DriftX-win-x64-portable.zip
       - name: Attach to GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           files: |
             dist/win/DriftX.exe
-            dist/DriftX-win-x64.zip
+            dist/DriftX-win-x64-portable.zip
           fail_on_unmatched_files: true
