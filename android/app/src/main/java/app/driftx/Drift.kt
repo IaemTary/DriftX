@@ -119,10 +119,6 @@ object Drift {
     val customFolders = mutableStateListOf<CustomFolder>()
     var collisionMode by mutableStateOf("rename")
         private set
-    var compressBeforeSend by mutableStateOf(false)
-        private set
-    var compressingSend by mutableStateOf(false)
-        private set
     var trustedAliasMap by mutableStateOf(mapOf<String, String>())
         private set
     /** Show the link type (Bluetooth, Wi-Fi Direct...) in the status line and transfer screen. */
@@ -154,11 +150,11 @@ object Drift {
         app = ctx.applicationContext
         // links to files from earlier sends (nothing is being sent yet)
         runCatching { File(app.cacheDir, "send").deleteRecursively() }
+        runCatching { File(app.cacheDir, "zipsend").deleteRecursively() }
         name = prefs.getString("name", null)?.takeIf { it.isNotBlank() } ?: systemName()
         linkDetails = prefs.getBoolean("link_details", false)
         look = runCatching { Look.valueOf(prefs.getString("look", null) ?: "Ink") }.getOrDefault(Look.Ink)
         collisionMode = prefs.getString("collision_mode", null) ?: "rename"
-        compressBeforeSend = prefs.getBoolean("compress_before_send", false)
         trustedAliasMap = runCatching {
             val o = JSONObject(prefs.getString("trusted_aliases", "{}") ?: "{}")
             val m = LinkedHashMap<String, String>()
@@ -242,11 +238,6 @@ object Drift {
     fun setCollisionMode(mode: String) {
         collisionMode = mode
         prefs.edit().putString("collision_mode", mode).apply()
-    }
-
-    fun setCompressBeforeSend(on: Boolean) {
-        compressBeforeSend = on
-        prefs.edit().putBoolean("compress_before_send", on).apply()
     }
 
     fun setTrustedAlias(id: String, alias: String) {
@@ -866,42 +857,6 @@ object Drift {
     /** Send what's in the outbox to a device. Content URIs become paths the core can open:
      *  a symlink named like the file, pointing at our open descriptor. */
     fun send(device: Device) {
-        val box = outbox ?: return
-        if (compressingSend) return
-        if (compressBeforeSend && box.uris.isNotEmpty() && box.text == null) {
-            compressingSend = true
-            val dir = File(app.cacheDir, "zipsend/${System.nanoTime()}").apply { mkdirs() }
-            val zip = File(dir, "DriftX-share-${System.currentTimeMillis()}.zip")
-            Thread {
-                val ok = runCatching {
-                    java.util.zip.ZipOutputStream(zip.outputStream().buffered(1 shl 20)).use { zos ->
-                        for ((i, uri) in box.uris.withIndex()) {
-                            val rawName = box.names.getOrNull(i)?.takeIf { it.isNotBlank() }
-                                ?: displayName(uri) ?: "file${i + 1}"
-                            val entryName = sanitizeRelPath(rawName)
-                            zos.putNextEntry(java.util.zip.ZipEntry(entryName))
-                            app.contentResolver.openInputStream(uri)?.use { it.copyTo(zos, 1 shl 20) }
-                            zos.closeEntry()
-                        }
-                    }
-                    zip.exists() && zip.length() > 0L
-                }.getOrDefault(false)
-                main.post {
-                    compressingSend = false
-                    if (!ok) {
-                        notice = Notice("Couldn't pack files", "Try sending again or turn off Compress before send in Settings.", lasting = true)
-                    } else {
-                        outbox = Outbox(listOf(Uri.fromFile(zip)), null, listOf(zip.name))
-                        sendInternal(device)
-                    }
-                }
-            }.start()
-            return
-        }
-        sendInternal(device)
-    }
-
-    private fun sendInternal(device: Device) {
         val box = outbox ?: return
         if (!VisibleService.ensure(app)) {
             notice = Notice("Couldn't start sharing", "Keep DriftX open and try again.")

@@ -511,12 +511,7 @@ private fun Pick() {
     Running()
     // as on the desktop: the devices are drops on the stage, named under each one; tap one to send
     T("Send ${Drift.outboxTitle()}", 22.sp, weight = 600, tracking = (-0.02).em, maxLines = 1)
-    val sub = when {
-        Drift.compressingSend -> "Packing files into a zip…"
-        Drift.devices.isEmpty() -> "Looking for nearby devices…"
-        else -> "Choose a device"
-    }
-    T(sub, 13.sp, p.g1)
+    T(if (Drift.devices.isEmpty()) "Looking for nearby devices…" else "Choose a device", 13.sp, p.g1)
     // more files/folders while choosing a device: they join the ones already chosen
     val moreFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         val box = Drift.outbox
@@ -783,9 +778,6 @@ private fun SettingsSheet(close: () -> Unit, onPage: (Boolean) -> Unit) {
                     for ((mode, label) in listOf("rename" to "Rename", "overwrite" to "Overwrite", "skip" to "Skip"))
                         Pill(label, primary = Drift.collisionMode == mode, modifier = Modifier.weight(1f), tight = true) { Drift.setCollisionMode(mode) }
                 }
-            }
-            Setting("Compress before send", if (Drift.compressBeforeSend) "On" else "Off", "Zips selected files before sending.") {
-                Drift.setCompressBeforeSend(!Drift.compressBeforeSend)
             }
             Setting("Link details", if (Drift.linkDetails) "On" else "Off", "Shows how each transfer travels: Bluetooth, Wi-Fi Direct or your network.") {
                 Drift.showLinkDetails(!Drift.linkDetails)
