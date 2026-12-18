@@ -65,6 +65,7 @@ public sealed partial class MainWindow : Window
         public string? TextBody;   // what arrived
         public List<string>? SendPaths; // outgoing: what was sent (Try again after a failure)
         public List<string>? SendNames;
+        public List<string>? SendKinds;
         public long MovingSinceMs;       // when it started moving (to notice it's stuck on Bluetooth)
         public bool WarnedSlow;
         public long SlowSinceMs;         // on a fast link: since when it has been slow (0 = it isn't)
@@ -115,6 +116,7 @@ public sealed partial class MainWindow : Window
     private readonly List<Transfer> _transfers = new();
     private List<string> _sendPaths = new();
     private List<string> _sendNames = new();
+    private List<string> _sendKinds = new();
     private (string kind, string body)? _sendText; // a link or some text to send instead of files
 
     [DllImport("user32.dll")] private static extern uint GetDpiForWindow(nint hwnd);
@@ -516,7 +518,7 @@ public sealed partial class MainWindow : Window
                 break;
             case Route.Devices:
                 h = _sendText is { } st ? (st.kind == "url" ? "Send a link" : "Send some text")
-                    : $"Send {(_sendPaths.Count == 1 ? System.IO.Path.GetFileName(_sendPaths[0]) : $"{_sendPaths.Count} files")}";
+                    : $"Send {SendTitle()}";
                 p = _m.Nodes.Count > 0 ? "Choose a device" : "Looking for nearby devices…";
                 acts.Add(Pill("Cancel", false, () => { _core.Scan(false); Go(Route.Home); }));
                 if (_sendText == null)
@@ -590,9 +592,14 @@ public sealed partial class MainWindow : Window
                 {
                     if ((t.State == TState.Failed || t.State == TState.Cancelled) && t.SendPaths is { Count: > 0 } sp)
                     {
-                        var restPaths = sp.Where((_, i) => i >= res.Length || res[i] != 1).ToList();
+                        var idxs = Enumerable.Range(0, sp.Count).Where(i => i >= res.Length || res[i] != 1).ToList();
+                        var restPaths = idxs.Select(i => sp[i]).ToList();
                         if (restPaths.Count > 0 && restPaths.Count < sp.Count)
-                            acts.Add(Pill("Send the rest", true, () => { Go(Route.Home); ChooseDevice(restPaths); }, inverted: true));
+                        {
+                            var restNames = idxs.Select(i => t.SendNames != null && i < t.SendNames.Count ? t.SendNames[i] : (System.IO.Path.GetFileName(sp[i]) ?? "")).ToList();
+                            var restKinds = idxs.Select(i => t.SendKinds != null && i < t.SendKinds.Count ? t.SendKinds[i] : "file").ToList();
+                            acts.Add(Pill("Send the rest", true, () => { Go(Route.Home); ChooseDevice(restPaths, names: restNames, kinds: restKinds); }, inverted: true));
+                        }
                     }
                     acts.Add(Pill("Done", true, () => Go(Route.Home), inverted: true));
                 }
@@ -653,6 +660,59 @@ public sealed partial class MainWindow : Window
     }
 
     private string _actSig = "";
+
+    /// Matches Android's outboxTitle(): app name(s), or fixed-order category counts.
+    private string SendTitle()
+    {
+        if (_sendPaths.Count == 0) return "";
+        var kinds = new List<string>();
+        for (var i = 0; i < _sendPaths.Count; i++)
+            kinds.Add(i < _sendKinds.Count ? _sendKinds[i] : "file");
+        var appOrder = new List<string>();
+        var appLabels = new Dictionary<string, string>();
+        for (var i = 0; i < kinds.Count; i++)
+        {
+            var k = kinds[i];
+            if (!k.StartsWith("app|")) continue;
+            var parts = k.Split('|', 3);
+            var key = parts.Length > 1 ? parts[1] : i.ToString();
+            var label = parts.Length > 2 ? parts[2] : "";
+            if (!appLabels.ContainsKey(key)) { appLabels[key] = label; appOrder.Add(key); }
+        }
+        var appCount = appOrder.Count;
+        var mediaCount = kinds.Count(k => k == "media");
+        var fileCount = kinds.Count(k => k == "file" || k.Length == 0);
+        var folderNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; i < kinds.Count; i++)
+        {
+            if (kinds[i] != "folder") continue;
+            var n = i < _sendNames.Count ? _sendNames[i] : "";
+            var slash = n.IndexOf('/');
+            var first = slash >= 0 ? n.Substring(0, slash) : n;
+            if (!string.IsNullOrWhiteSpace(first)) folderNames.Add(first);
+        }
+        var folderCount = folderNames.Count;
+
+        if (appCount > 0 && mediaCount == 0 && fileCount == 0 && folderCount == 0)
+        {
+            if (appCount == 1)
+            {
+                var only = appLabels[appOrder[0]];
+                return string.IsNullOrWhiteSpace(only) ? "1 App" : only;
+            }
+            var firstApp = appLabels[appOrder[0]];
+            var rest = appCount - 1;
+            return string.IsNullOrWhiteSpace(firstApp)
+                ? $"{appCount} Apps"
+                : $"{firstApp} + {rest} app{(rest == 1 ? "" : "s")}";
+        }
+        var bits = new List<string>();
+        if (appCount > 0) bits.Add($"{appCount} App{(appCount == 1 ? "" : "s")}");
+        if (mediaCount > 0) bits.Add($"{mediaCount} Photo{(mediaCount == 1 ? "" : "s")}");
+        if (fileCount > 0) bits.Add($"{fileCount} File{(fileCount == 1 ? "" : "s")}");
+        if (folderCount > 0) bits.Add($"{folderCount} Folder{(folderCount == 1 ? "" : "s")}");
+        return string.Join("•", bits);
+    }
 
     private string XferLine(Transfer t)
     {
@@ -1083,9 +1143,12 @@ public sealed partial class MainWindow : Window
         if (state != TState.Failed || t.Incoming) return null;
         if (t.SendPaths is { Count: > 0 } paths)
         {
-            var still = paths.Where(File.Exists).ToList();
-            var stillNames = paths.Select((p, i) => t.SendNames != null && i < t.SendNames.Count ? t.SendNames[i] : (System.IO.Path.GetFileName(p) ?? "")).ToList();
-            return still.Count == 0 ? null : ("Try again", () => { HideNotice(); ChooseDevice(still, names: stillNames); });
+            var idxs = Enumerable.Range(0, paths.Count).Where(i => File.Exists(paths[i])).ToList();
+            if (idxs.Count == 0) return null;
+            var still = idxs.Select(i => paths[i]).ToList();
+            var stillNames = idxs.Select(i => t.SendNames != null && i < t.SendNames.Count ? t.SendNames[i] : (System.IO.Path.GetFileName(paths[i]) ?? "")).ToList();
+            var stillKinds = idxs.Select(i => t.SendKinds != null && i < t.SendKinds.Count ? t.SendKinds[i] : "file").ToList();
+            return ("Try again", () => { HideNotice(); ChooseDevice(still, names: stillNames, kinds: stillKinds); });
         }
         if (t.TextKind is { } k && t.TextBody is { } b) return ("Try again", () => { HideNotice(); ChooseDeviceText(k, b); });
         return null;
@@ -1905,7 +1968,21 @@ public sealed partial class MainWindow : Window
         if (mode == "apps") files = await Shell.FileFilters.PickAppsAsync(this);
         else if (mode == "media") files = await Shell.FileFilters.PickMediaAsync(this);
         else files = await Shell.FileFilters.PickFilesAsync(this);
-        if (files.Count > 0) ChooseDevice(files.Select(f => f.Path).ToList(), add);
+        if (files.Count == 0) return;
+        var paths = files.Select(f => f.Path).ToList();
+        var names = files.Select(f => f.Name).ToList();
+        var kinds = new List<string>();
+        foreach (var f in files)
+        {
+            if (mode == "apps")
+            {
+                var label = System.IO.Path.GetFileNameWithoutExtension(f.Name);
+                kinds.Add($"app|{f.Path}|{label}");
+            }
+            else if (mode == "media") kinds.Add("media");
+            else kinds.Add("file");
+        }
+        ChooseDevice(paths, add, names, kinds);
     }
 
     private async Task PickFolderToSend(bool add = false)
@@ -1918,7 +1995,8 @@ public sealed partial class MainWindow : Window
         var paths = new List<string>();
         var names = new List<string>();
         await CollectFolderFiles(folder, folder.Name, paths, names);
-        if (paths.Count > 0) ChooseDevice(paths, add, names);
+        if (paths.Count > 0)
+            ChooseDevice(paths, add, names, Enumerable.Repeat("folder", paths.Count).ToList());
     }
 
     private static async Task CollectFolderFiles(Windows.Storage.StorageFolder folder, string prefix, List<string> paths, List<string> names)
@@ -1956,23 +2034,28 @@ public sealed partial class MainWindow : Window
         RenderSheet();
     }
 
-    private void ChooseDevice(List<string> paths, bool add = false, List<string>? names = null)
+    private void ChooseDevice(List<string> paths, bool add = false, List<string>? names = null, List<string>? kinds = null)
     {
         if (paths.Count == 0) return;
         var useNames = names ?? paths.Select(p => System.IO.Path.GetFileName(p) ?? "").ToList();
+        var useKinds = kinds ?? Enumerable.Repeat("file", paths.Count).ToList();
+        if (useKinds.Count < paths.Count)
+            useKinds = useKinds.Concat(Enumerable.Repeat("file", paths.Count - useKinds.Count)).ToList();
         if (add && _route == Route.Devices && _sendText == null)
         {
             for (var i = 0; i < paths.Count; i++)
             {
                 if (_sendPaths.Contains(paths[i], StringComparer.OrdinalIgnoreCase)) continue;
                 _sendPaths.Add(paths[i]);
-                _sendNames.Add(i < useNames.Count ? useNames[i] : System.IO.Path.GetFileName(paths[i]));
+                _sendNames.Add(i < useNames.Count ? useNames[i] : (System.IO.Path.GetFileName(paths[i]) ?? ""));
+                _sendKinds.Add(i < useKinds.Count ? useKinds[i] : "file");
             }
             RenderFooter(false);
             return;
         }
         _sendPaths = paths.ToList();
         _sendNames = useNames.ToList();
+        _sendKinds = useKinds.ToList();
         _sendText = null;
         StartChoosing();
     }
@@ -1985,6 +2068,7 @@ public sealed partial class MainWindow : Window
         if (body.Length > 20_000) body = body[..20_000];
         _sendPaths = new();
         _sendNames = new();
+        _sendKinds = new();
         _sendText = (kind, body);
         StartChoosing();
     }
@@ -2049,7 +2133,7 @@ public sealed partial class MainWindow : Window
         var files = _sendPaths.Select((p, i) => new CoreFile(
             i < _sendNames.Count ? _sendNames[i] : (System.IO.Path.GetFileName(p) ?? ""),
             File.Exists(p) ? new System.IO.FileInfo(p).Length : 0)).ToArray();
-        var t = new Transfer { Incoming = false, Peer = name, Files = files, State = TState.Connecting, SendPaths = _sendPaths.ToList(), SendNames = _sendNames.ToList() };
+        var t = new Transfer { Incoming = false, Peer = name, Files = files, State = TState.Connecting, SendPaths = _sendPaths.ToList(), SendNames = _sendNames.ToList(), SendKinds = _sendKinds.ToList() };
         if (_sendText is { } st) { t.Texts = 1; t.TextKind = st.kind; t.TextBody = st.body; }
         _transfers.Insert(0, t);
         IReadOnlyList<(string kind, string body)>? textsToSend = _sendText is { } s2
