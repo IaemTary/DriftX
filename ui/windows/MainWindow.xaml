@@ -10,7 +10,7 @@
           DragOver="OnDragOver" DragLeave="OnDragLeave" Drop="OnDrop">
 
         <!-- Motion layer (Win2D). Never hit-testable: controls above always work. -->
-        <win2d:CanvasControl x:Name="StageCanvas" Draw="OnDraw" IsHitTestVisible="False" ClearColor="Transparent" />
+        <win2d:CanvasControl x:Name="StageCanvas" Draw="OnDraw" IsHitTestVisible="False" ClearColor="Transparent" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
 
         <!-- Crisp text that rides on the stage. Positions are set per frame. -->
         <Canvas x:Name="Over" IsHitTestVisible="False">
@@ -65,21 +65,14 @@
                        FontFamily="{StaticResource DriftMono}" FontSize="10.5" FontWeight="Medium" CharacterSpacing="60"
                        Foreground="{StaticResource DriftGrey1}" IsHitTestVisible="False" TextTrimming="CharacterEllipsis" />
             <StackPanel x:Name="HomeIcons" Grid.Column="3" Orientation="Horizontal" Spacing="6">
-                <Button Style="{StaticResource Glyph}" Click="OnActivity" AutomationProperties.Name="Activity">
-                    <Path Data="M2,8 L5,8 L7,3 L9,13 L11,8 L14,8" Stroke="{StaticResource DriftGrey1}" StrokeThickness="1.4"
-                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Width="16" Height="16" />
-                </Button>
-                <Button Style="{StaticResource Glyph}" Click="OnSettings" AutomationProperties.Name="Settings">
-                    <Grid Width="16" Height="16">
-                        <Ellipse Width="4.4" Height="4.4" Stroke="{StaticResource DriftGrey1}" StrokeThickness="1.4" />
-                        <Path Data="M8,1.5 L8,3.5 M8,12.5 L8,14.5 M1.5,8 L3.5,8 M12.5,8 L14.5,8 M3.4,3.4 L4.8,4.8 M11.2,11.2 L12.6,12.6 M3.4,12.6 L4.8,11.2 M11.2,4.8 L12.6,3.4"
-                              Stroke="{StaticResource DriftGrey1}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-                    </Grid>
-                </Button>
+                <Button Style="{StaticResource Bare}" Content="Settings" FontSize="13" Foreground="{StaticResource DriftGrey1}"
+                        FontFamily="{StaticResource DriftText}" Padding="8,6,8,6" Click="OnSettings" AutomationProperties.Name="Settings" />
             </StackPanel>
             <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="-2.35" Margin="7.15,0,0,0">
                 <Button x:Name="MinButton" Style="{StaticResource WinGlyph}" Content="&#x2013;" Click="OnMinimize"
                         AutomationProperties.Name="Minimize" />
+                <Button x:Name="MaxButton" Style="{StaticResource WinGlyph}" Content="&#x25A1;" FontSize="11"
+                        Click="OnMaximize" AutomationProperties.Name="Maximize" />
                 <Button x:Name="CloseButton" Style="{StaticResource WinGlyph}" Content="&#x00D7;" Click="OnClose"
                         AutomationProperties.Name="Close" />
             </StackPanel>
@@ -132,12 +125,15 @@
         <StackPanel x:Name="Dock" Orientation="Horizontal" Spacing="6" VerticalAlignment="Bottom" Margin="18,0,18,168" />
 
         <!-- Footer (prototype: 26px sides, 24px bottom, 3px gaps; h3 21/1.2, p 13/1.5, actions +12px, 37px pills). -->
-        <StackPanel x:Name="Footer" VerticalAlignment="Bottom" Padding="26,0,26,24" Spacing="3">
+        <StackPanel x:Name="Footer" VerticalAlignment="Bottom" Padding="26,0,26,32" Spacing="3">
             <TextBlock x:Name="Headline" FontFamily="{StaticResource DriftDisplay}" FontSize="21" FontWeight="Medium"
                        CharacterSpacing="-35" LineHeight="25.2" LineStackingStrategy="BlockLineHeight"
                        TextTrimming="CharacterEllipsis" Foreground="{StaticResource DriftFg}" />
             <TextBlock x:Name="Subline" FontFamily="{StaticResource DriftText}" FontSize="13" LineHeight="19.5"
                        LineStackingStrategy="BlockLineHeight" TextTrimming="CharacterEllipsis" Foreground="{StaticResource DriftGrey1}" />
+            <TextBlock x:Name="Credits" Text="DriftX by IaemTary  ·  based on Drift by dan-el-7"
+                       FontFamily="{StaticResource DriftText}" FontSize="12" Foreground="{StaticResource DriftGrey2}"
+                       Visibility="Collapsed" />
             <StackPanel x:Name="Actions" Orientation="Vertical" Spacing="8" Margin="0,12,0,0" MinHeight="37" />
         </StackPanel>
 

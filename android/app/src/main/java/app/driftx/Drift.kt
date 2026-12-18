@@ -874,7 +874,7 @@ object Drift {
             pending.fds += pfd
             val given = box.names.getOrNull(i)?.takeIf { it.isNotBlank() }
             val rel = given ?: (displayName(uri) ?: "file").replace('/', '_').replace('\\', '_')
-            val safeRel = sanitizeRelPath(rel)
+            val safeRel = sanitizeRelPath(rel).ifBlank { "file" }
             val link = File(dir, "f$i")
             runCatching { Os.symlink("/proc/self/fd/${pfd.fd}", link.absolutePath) }.onSuccess {
                 paths.put(link.absolutePath)
@@ -1017,7 +1017,7 @@ object Drift {
             }
             "device_lost" -> devices.removeAll { it.id == e.optString("id") }
             "incoming" -> {
-                val files = e.optJSONArray("files").items { FileItem(sanitizeRelPath(it.optString("name")), it.optLong("size")) }
+                val files = e.optJSONArray("files").items { FileItem(sanitizeRelPath(it.optString("name")).ifBlank { "file" }, it.optLong("size")) }
                 val t = Transfer(
                     share, true, e.optString("from", "A device"), files, e.optString("pin").ifEmpty { null },
                     drift = e.optBoolean("drift"), trusted = e.optBoolean("trusted"),
@@ -1032,7 +1032,7 @@ object Drift {
                 val t = find(share) ?: run {
                     val p = pendingSends.removeFirstOrNull()
                     if (p != null) sendsByShare[share] = p
-                    Transfer(share, false, e.optString("name"), e.optJSONArray("files").items { FileItem(sanitizeRelPath(it.optString("name")), it.optLong("size")) }, null, texts = p?.texts ?: 0, textKind = p?.kind).also {
+                    Transfer(share, false, e.optString("name"), e.optJSONArray("files").items { FileItem(sanitizeRelPath(it.optString("name")).ifBlank { "file" }, it.optLong("size")) }, null, texts = p?.texts ?: 0, textKind = p?.kind).also {
                         it.state = TState.Waiting
                         it.sent = p?.box
                         transfers.add(0, it)
@@ -1158,5 +1158,5 @@ fun sanitizeRelPath(name: String): String {
     val parts = name.replace('\\', '/').split('/')
         .filter { it.isNotBlank() && it != "." && it != ".." }
         .map { sanitizeFileName(it) }
-    return parts.joinToString("/").ifBlank { "file" }
+    return parts.joinToString("/")
 }

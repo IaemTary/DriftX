@@ -25,16 +25,16 @@
                  Hover: border goes to ink. Press: scale .96. -->
             <Style x:Key="Pill" TargetType="Button">
                 <Setter Property="FontFamily" Value="{StaticResource DriftText}" />
-                <Setter Property="FontSize" Value="13" />
+                <Setter Property="FontSize" Value="14" />
                 <Setter Property="FontWeight" Value="Medium" />
-                <Setter Property="Height" Value="37" />
-                <Setter Property="Padding" Value="18,0,18,1" />
+                <Setter Property="Height" Value="42" />
+                <Setter Property="Padding" Value="20,0,20,1" />
                 <Setter Property="Background" Value="{StaticResource DriftClear}" />
                 <Setter Property="Foreground" Value="{StaticResource DriftFg}" />
                 <Setter Property="BorderBrush" Value="{StaticResource DriftGrey1}" />
                 <Setter Property="BorderThickness" Value="1" />
                 <Setter Property="UseSystemFocusVisuals" Value="True" />
-                <Setter Property="CornerRadius" Value="18.5" />
+                <Setter Property="CornerRadius" Value="21" />
                 <Setter Property="FocusVisualMargin" Value="-3" />
                 <Setter Property="FocusVisualPrimaryBrush" Value="{StaticResource DriftFg}" />
                 <Setter Property="Template">
@@ -44,9 +44,9 @@
                                 <Grid.RenderTransform>
                                     <ScaleTransform x:Name="Press" ScaleX="1" ScaleY="1" />
                                 </Grid.RenderTransform>
-                                <Border x:Name="Body" CornerRadius="18.5" Background="{TemplateBinding Background}"
+                                <Border x:Name="Body" CornerRadius="21" Background="{TemplateBinding Background}"
                                         BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" />
-                                <Border x:Name="HoverEdge" CornerRadius="18.5" BorderBrush="{TemplateBinding Foreground}" BorderThickness="1" Opacity="0" />
+                                <Border x:Name="HoverEdge" CornerRadius="21" BorderBrush="{TemplateBinding Foreground}" BorderThickness="1" Opacity="0" />
                                 <ContentPresenter Padding="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"
                                                   Foreground="{TemplateBinding Foreground}" FontFamily="{TemplateBinding FontFamily}"
                                                   FontSize="{TemplateBinding FontSize}" FontWeight="{TemplateBinding FontWeight}"
