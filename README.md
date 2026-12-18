@@ -2,8 +2,8 @@
 
 Quick Share for Android & Windows, made to be quick.
 
-[](https://github.com/IaemTary/DriftX/actions)
-[](LICENSE)
+[![Build Status](https://github.com/IaemTary/DriftX/actions/workflows/android.yml/badge.svg)](https://github.com/IaemTary/DriftX/actions)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
 DriftX sends files between your PC and any Android phone using Google's Quick Share protocol, so it works with the share sheet you already have. When both sides run Drift, it skips your Wi-Fi network and opens a direct link between the two devices instead, which in the original author's tests runs at whatever the radio can carry (50–60 MB/s on 5 GHz).
 
@@ -32,11 +32,12 @@ DriftX sends files between your PC and any Android phone using Google's Quick Sh
 - **Per-file results:** If a transfer fails or is cancelled partway, it shows exactly which files went through (`✓`), which got cut off (`✗`), and which were never sent (`○`).
 - **History details:** History keeps each transfer's file list with the same `✓` / `✗` / `○` markers.
 - **Updater:** with release notes popup and manual check in Settings.
+- **Saving Folder:** choose where received files go under **Settings → Saving to**: `Download`, `Download/DriftX`, `Download/Quick Share`, or any folder you add.
 - **32-bit support:** Works on budget phones (`armeabi-v7a`).
 
 ## Get it
 
-- **Android 12 or newer (optional):** download `DriftX.apk` from [Releases](https://github.com/IaemTary/DriftX/releases/latest) and allow installs from your browser or file manager when asked. You don't need it to receive from a phone, since stock Quick Share talks to Drift X fine. It's what turns on the fast direct link.
+- **Android 12 or newer (optional):** download the APK for your phone from [Releases](https://github.com/IaemTary/DriftX/releases/latest): `arm64-v8a` for most phones, `armeabi-v7a` for older 32-bit ones, or `universal` (works on both, but it is the biggest download) and allow installs from your browser or file manager when asked. You don't need it to receive from a phone, since stock Quick Share talks to Drift X fine. It's what turns on the fast direct link.
 - **Windows 10 or 11 (64-bit):** this fork doesn't publish a Windows installer yet. You can build it from source (see below), or use the original's `Drift-win-Setup.exe` from [dan-el-7/drift Releases](https://github.com/dan-el-7/drift/releases/latest), which doesn't include this fork's changes. It isn't code-signed, so SmartScreen will warn you. Click **More info → Run anyway**.
 
 ## Using it
@@ -80,7 +81,7 @@ dotnet build ui/windows -c Release -p:Platform=x64      # the Windows app; copy 
 cd android && ./gradlew assembleDebug                   # the Android app (builds the core through cargo-ndk)
 ```
 
-GitHub Actions does the Android build for you: every push to `main` produces `DriftX.apk` as an artifact on the run, and pushing a tag like `v1.0` publishes it to Releases.
+GitHub Actions does the Android build for you: every push to `main` builds the APKs (`arm64-v8a`, `armeabi-v7a` and `universal`) and attaches them to the run, and pushing a tag like `v1.4` publishes them to Releases.
 
 `installer/release.ps1` builds the Windows installer with [Velopack](https://velopack.io). `cargo run -p drift` is a small command-line client that's handy for poking at the protocol.
 
