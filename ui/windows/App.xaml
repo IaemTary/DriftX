@@ -129,12 +129,12 @@
 
             <!-- Window glyphs (– ×): bare 14px text; hover is a 22px circle (never an oval). -->
             <Style x:Key="WinGlyph" TargetType="Button" BasedOn="{StaticResource Glyph}">
-                <Setter Property="Width" Value="34" />
+                <Setter Property="Width" Value="46" />
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="Button">
                             <Grid Background="Transparent">
-                                <Ellipse x:Name="Hover" Width="30" Height="30" Fill="{StaticResource DriftFg}" Opacity="0" />
+                                <Ellipse x:Name="Hover" Width="34" Height="34" Fill="{StaticResource DriftFg}" Opacity="0" />
                                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{TemplateBinding Foreground}"
                                                   FontFamily="{TemplateBinding FontFamily}" FontSize="{TemplateBinding FontSize}"
                                                   Content="{TemplateBinding Content}" />

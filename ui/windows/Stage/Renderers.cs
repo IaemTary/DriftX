@@ -327,11 +327,13 @@ public sealed class MonolithRenderer : IStageRenderer
 /// Field (optional look): the window is a dot matrix and nothing else is drawn.
 public sealed class FieldRenderer : IStageRenderer
 {
-    private const int Sp = 10, Cols = 38, Rows = 52, Ox = 5, Oy = 5;
+    private const double Sp = 10;
     private readonly Random _rnd = new();
     private readonly List<double> _pulses = new();
     private Dictionary<int, double> _pinCells = new();
     private string? _pinFor;
+    private int _cols, _rows;
+    private double _ox, _oy, _pinW, _pinH;
 
     private static readonly Dictionary<char, string[]> Glyph = new()
     {
@@ -342,30 +344,40 @@ public sealed class FieldRenderer : IStageRenderer
         ['8'] = ["01110", "10001", "10001", "01110", "10001", "10001", "01110"], ['9'] = ["01110", "10001", "10001", "01111", "00001", "00010", "01100"],
     };
 
+    private void Layout(StageModel m)
+    {
+        _cols = Math.Max(1, (int)Math.Ceiling(m.W / Sp));
+        _rows = Math.Max(1, (int)Math.Ceiling(m.H / Sp));
+        _ox = (m.W - (_cols - 1) * Sp) / 2;
+        _oy = (m.H - (_rows - 1) * Sp) / 2;
+    }
+
     private void BuildPin(string pin, double cy)
     {
         _pinCells = new();
         const int gw = 4 * 5 + 3 * 2;
-        int c0 = (int)Math.Round((Cols - gw) / 2.0), r0 = (int)Math.Round((cy - Oy) / Sp) - 3;
+        int c0 = (int)Math.Round((_cols - gw) / 2.0), r0 = (int)Math.Round((cy - _oy) / Sp) - 3;
         for (var gi = 0; gi < Math.Min(4, pin.Length); gi++)
         {
             if (!Glyph.TryGetValue(pin[gi], out var rows)) continue;
             for (var ry = 0; ry < 7; ry++)
                 for (var rx = 0; rx < 5; rx++)
-                    if (rows[ry][rx] == '1') _pinCells[(r0 + ry) * Cols + c0 + gi * 7 + rx] = 0.12 * gi + _rnd.NextDouble() * 0.35;
+                    if (rows[ry][rx] == '1') _pinCells[(r0 + ry) * _cols + c0 + gi * 7 + rx] = 0.12 * gi + _rnd.NextDouble() * 0.35;
         }
         _pinFor = pin;
+        _pinW = _cols; _pinH = _rows;
     }
 
     public void Draw(CanvasDrawingSession ds, ICanvasResourceCreatorWithDpi rc, StageModel m, Palette c, double dt)
     {
+        Layout(m);
         double cx = m.Cx, cy = m.Cy, T = m.T;
         ds.Clear(c.Paper);
         var p = Clamp(m.P.X);
         var (ro, ri) = StageModel.RingGeo(p, 4);
         var ny = m.PeerY.X;
         var br = m.Reduced ? 1 : 0.5 - 0.5 * Math.Cos(2 * Math.PI * T / 2.4);
-        if (m.Pin != null && m.Pin != _pinFor) BuildPin(m.Pin, cy);
+        if (m.Pin != null && (m.Pin != _pinFor || _pinW != _cols || _pinH != _rows)) BuildPin(m.Pin, cy);
         var pinT = m.Pin != null ? T - m.PinStart : 0;
         if (m.Mode == StageMode.Ring && !m.Reduced)
         {
@@ -377,10 +389,10 @@ public sealed class FieldRenderer : IStageRenderer
         else _pulses.Clear();
         var nodes = m.Nodes.Select(n => (X: cx + (n.Tx - cx) * n.K.X, Y: cy + (n.Ty - cy) * n.K.X, a: n.A.X)).ToArray();
 
-        for (var r = 0; r < Rows; r++)
-            for (var col = 0; col < Cols; col++)
+        for (var r = 0; r < _rows; r++)
+            for (var col = 0; col < _cols; col++)
             {
-                double X = Ox + col * Sp, Y = Oy + r * Sp, dx = X - cx, d = Math.Sqrt(dx * dx + (Y - cy) * (Y - cy));
+                double X = _ox + col * Sp, Y = _oy + r * Sp, dx = X - cx, d = Math.Sqrt(dx * dx + (Y - cy) * (Y - cy));
                 var b = m.Core.X * (d < 6 ? 1 : d < 16 ? 0.35 + 0.4 * br : 0);
                 if (m.Sonar.X > 0.01 && !m.Reduced)
                     for (var j = 0; j < 3; j++)
@@ -402,7 +414,7 @@ public sealed class FieldRenderer : IStageRenderer
                 }
                 if (m.Digits.X > 0.01)
                 {
-                    if (_pinCells.TryGetValue(r * Cols + col, out var at))
+                    if (_pinCells.TryGetValue(r * _cols + col, out var at))
                         b = Math.Max(b, m.Digits.X * (m.Reduced || pinT > at + 0.25 ? 1 : 0.15 + 0.5 * _rnd.NextDouble()));
                     else if (!m.Reduced && pinT < 0.9 && Math.Abs(Y - cy) < 48 && Math.Abs(dx) < 140 && _rnd.NextDouble() < 0.06 * (1 - pinT / 0.9))
                         b = Math.Max(b, 0.5 * m.Digits.X);

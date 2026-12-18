@@ -34,7 +34,7 @@
         </ScrollViewer>
 
         <!-- Title bar: back (off home), mark or screen name, live meta, Activity, Settings, window glyphs. -->
-        <Grid x:Name="Bar" Height="48" VerticalAlignment="Top" Padding="14,0,4.5,0" UseLayoutRounding="False">
+        <Grid x:Name="Bar" Height="48" VerticalAlignment="Top" Padding="14,0,4,0" UseLayoutRounding="False">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
@@ -68,7 +68,7 @@
                 <Button Style="{StaticResource Bare}" Content="Settings" FontSize="13" Foreground="{StaticResource DriftGrey1}"
                         FontFamily="{StaticResource DriftText}" Padding="8,6,8,6" Click="OnSettings" AutomationProperties.Name="Settings" />
             </StackPanel>
-            <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="-2.35" Margin="7.15,0,0,0">
+            <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="0" Margin="4,0,0,0">
                 <Button x:Name="MinButton" Style="{StaticResource WinGlyph}" Content="&#x2013;" Click="OnMinimize"
                         AutomationProperties.Name="Minimize" />
                 <Button x:Name="MaxButton" Style="{StaticResource WinGlyph}" Content="&#x25A1;" FontSize="11"
