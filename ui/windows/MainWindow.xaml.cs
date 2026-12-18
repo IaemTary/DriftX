@@ -475,7 +475,10 @@ public sealed partial class MainWindow : Window
                 p = !_everyone ? "Only you can send from here · drop or paste to send"
                     : _s.AlwaysVisible ? "Everyone nearby can see you · drop or paste to send"
                     : $"Everyone can see you for {Clock(_visLeft)} · drop or paste to send";
-                acts.Add(Pill("Send files", true, () => _ = PickFiles()));
+                acts.Add(Pill("Media", false, () => _ = PickFiles("media")));
+                acts.Add(Pill("Apps", false, () => _ = PickFiles("apps")));
+                acts.Add(Pill("Files", true, () => _ = PickFiles("files")));
+                acts.Add(Pill("Folder", false, () => _ = PickFolderToSend()));
                 if (!_everyone) acts.Add(Pill("Be visible", false, () => SetEveryone(true)));
                 break;
             case Route.Devices:
@@ -483,7 +486,13 @@ public sealed partial class MainWindow : Window
                     : $"Send {(_sendPaths.Count == 1 ? System.IO.Path.GetFileName(_sendPaths[0]) : $"{_sendPaths.Count} files")}";
                 p = _m.Nodes.Count > 0 ? "Choose a device" : "Looking for nearby devices…";
                 acts.Add(Pill("Cancel", false, () => { _core.Scan(false); Go(Route.Home); }));
-                if (_sendText == null) acts.Add(Pill("Add files", false, () => _ = PickFiles(add: true)));
+                if (_sendText == null)
+                {
+                    acts.Add(Pill("Add media", false, () => _ = PickFiles("media", add: true)));
+                    acts.Add(Pill("Add apps", false, () => _ = PickFiles("apps", add: true)));
+                    acts.Add(Pill("Add files", false, () => _ = PickFiles("files", add: true)));
+                    acts.Add(Pill("Add folder", false, () => _ = PickFolderToSend(add: true)));
+                }
                 break;
             case Route.Waiting when t != null:
                 h = t.Pin == null ? $"Connecting to {t.Peer}…" : $"Waiting for {t.Peer}";
@@ -1600,13 +1609,39 @@ public sealed partial class MainWindow : Window
     // =========================================================================== sending
 
     /// add: while choosing a device, the picked files join the ones already chosen.
-    private async Task PickFiles(bool add = false)
+    private async Task PickFiles(string mode = "files", bool add = false)
     {
-        var picker = new Windows.Storage.Pickers.FileOpenPicker();
+        IReadOnlyList<Windows.Storage.StorageFile> files;
+        if (mode == "apps") files = await Shell.FileFilters.PickAppsAsync(this);
+        else if (mode == "media") files = await Shell.FileFilters.PickMediaAsync(this);
+        else files = await Shell.FileFilters.PickFilesAsync(this);
+        if (files.Count > 0) ChooseDevice(files.Select(f => f.Path).ToList(), add);
+    }
+
+    private async Task PickFolderToSend(bool add = false)
+    {
+        var picker = new Windows.Storage.Pickers.FolderPicker();
         picker.FileTypeFilter.Add("*");
         WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
-        var files = await picker.PickMultipleFilesAsync();
-        if (files.Count > 0) ChooseDevice(files.Select(f => f.Path).ToList(), add);
+        var folder = await picker.PickSingleFolderAsync();
+        if (folder == null) return;
+        var paths = new List<string>();
+        await CollectFolderFiles(folder, paths);
+        if (paths.Count > 0) ChooseDevice(paths, add);
+    }
+
+    private static async Task CollectFolderFiles(Windows.Storage.StorageFolder folder, List<string> paths)
+    {
+        try
+        {
+            var items = await folder.GetItemsAsync();
+            foreach (var item in items)
+            {
+                if (item is Windows.Storage.StorageFile file) paths.Add(file.Path);
+                else if (item is Windows.Storage.StorageFolder sub) await CollectFolderFiles(sub, paths);
+            }
+        }
+        catch { }
     }
 
     private async Task PickFolder()
