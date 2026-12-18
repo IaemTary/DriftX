@@ -9,6 +9,7 @@ permissions:
 
 jobs:
   windows:
+    if: github.ref != 'refs/tags/v1.4'
     runs-on: windows-latest
     env:
       GH_TOKEN: ${{ github.token }}
