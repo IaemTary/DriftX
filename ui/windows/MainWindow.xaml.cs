@@ -306,6 +306,7 @@ public sealed partial class MainWindow : Window
                 break;
             case "saved" when Find(e.Share) is { } t:
             {
+                if (string.IsNullOrEmpty(e.Path)) break;
                 var finalPath = CategorizeSaved(e.Path);
                 t.SavedPath = finalPath;
                 t.SavedPaths.Add(finalPath);
@@ -1075,7 +1076,6 @@ public sealed partial class MainWindow : Window
 
     // =========================================================================== toast
 
-    private DispatcherQueueTimer? _toastTimer;
     /// A send that failed: "Try again" opens the device picker with the same files (or text), so
     /// nobody has to find them again. The device is picked again too: it may have moved or renamed.
     private (string, Action)? Retry(Transfer t, TState state)
@@ -1084,7 +1084,7 @@ public sealed partial class MainWindow : Window
         if (t.SendPaths is { Count: > 0 } paths)
         {
             var still = paths.Where(File.Exists).ToList();
-            var stillNames = paths.Select((p, i) => t.SendNames != null && i < t.SendNames.Count ? t.SendNames[i] : System.IO.Path.GetFileName(p)).ToList();
+            var stillNames = paths.Select((p, i) => t.SendNames != null && i < t.SendNames.Count ? t.SendNames[i] : (System.IO.Path.GetFileName(p) ?? "")).ToList();
             return still.Count == 0 ? null : ("Try again", () => { HideNotice(); ChooseDevice(still, names: stillNames); });
         }
         if (t.TextKind is { } k && t.TextBody is { } b) return ("Try again", () => { HideNotice(); ChooseDeviceText(k, b); });
@@ -1939,7 +1939,7 @@ public sealed partial class MainWindow : Window
     private void ChooseDevice(List<string> paths, bool add = false, List<string>? names = null)
     {
         if (paths.Count == 0) return;
-        var useNames = names ?? paths.Select(System.IO.Path.GetFileName).ToList();
+        var useNames = names ?? paths.Select(p => System.IO.Path.GetFileName(p) ?? "").ToList();
         if (add && _route == Route.Devices && _sendText == null)
         {
             for (var i = 0; i < paths.Count; i++)
@@ -2027,12 +2027,15 @@ public sealed partial class MainWindow : Window
     {
         _core.Scan(false);
         var files = _sendPaths.Select((p, i) => new CoreFile(
-            i < _sendNames.Count ? _sendNames[i] : System.IO.Path.GetFileName(p),
+            i < _sendNames.Count ? _sendNames[i] : (System.IO.Path.GetFileName(p) ?? ""),
             File.Exists(p) ? new System.IO.FileInfo(p).Length : 0)).ToArray();
         var t = new Transfer { Incoming = false, Peer = name, Files = files, State = TState.Connecting, SendPaths = _sendPaths.ToList(), SendNames = _sendNames.ToList() };
         if (_sendText is { } st) { t.Texts = 1; t.TextKind = st.kind; t.TextBody = st.body; }
         _transfers.Insert(0, t);
-        _core.Send(id, _sendPaths, _sendText is { } s2 ? [s2] : null, _sendNames);
+        IReadOnlyList<(string kind, string body)>? textsToSend = _sendText is { } s2
+            ? new List<(string kind, string body)> { s2 }
+            : null;
+        _core.Send(id, _sendPaths, textsToSend, _sendNames);
         Go(Route.Waiting, t);
     }
 

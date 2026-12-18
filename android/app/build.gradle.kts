@@ -56,7 +56,10 @@ val cargoNdk = tasks.register<Exec>("cargoNdk") {
     val sdk = (if (props.exists()) Properties().apply { props.inputStream().use { load(it) } }.getProperty("sdk.dir") else null)
         ?: System.getenv("ANDROID_HOME") ?: System.getenv("ANDROID_SDK_ROOT") ?: ""
     val ndk = File(sdk, "ndk").listFiles()?.filter { it.isDirectory }?.maxByOrNull { it.name }
-    if (ndk != null) environment("ANDROID_NDK_HOME", ndk.absolutePath)
+    if (ndk != null) {
+        environment("ANDROID_NDK_HOME", ndk.absolutePath)
+        environment("ANDROID_NDK_ROOT", ndk.absolutePath)
+    }
     // The NDK's clang wrapper can't take paths with an apostrophe: build elsewhere.
     environment("CARGO_TARGET_DIR", File(System.getenv("LOCALAPPDATA") ?: System.getProperty("java.io.tmpdir"), "drift-build/android-target").absolutePath)
     // Rust embeds source paths (panic messages): map this machine's folders away. Set here, the
