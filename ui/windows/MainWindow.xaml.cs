@@ -122,9 +122,6 @@ public sealed partial class MainWindow : Window
             _ = PasteToSend();
         };
         Root.KeyboardAccelerators.Add(paste);
-        var full = new KeyboardAccelerator { Key = VirtualKey.F11 };
-        full.Invoked += (_, e) => { e.Handled = true; ToggleFullScreen(); };
-        Root.KeyboardAccelerators.Add(full);
         if (core is MockCore mock)
         {
             // Dev: Ctrl+1 a phone sends a photo, Ctrl+2 an album.
@@ -184,7 +181,7 @@ public sealed partial class MainWindow : Window
         if (AppWindow.Presenter is OverlappedPresenter p)
         {
             p.IsResizable = true;
-            p.IsMaximizable = true;
+            p.IsMaximizable = false;
             p.IsMinimizable = true;
             p.SetBorderAndTitleBar(true, false);
         }
@@ -200,39 +197,11 @@ public sealed partial class MainWindow : Window
             var cur = AppWindow.Size;
             AppWindow.Resize(new SizeInt32((int)Math.Round(cur.Width + dw * scale), (int)Math.Round(cur.Height + dh * scale)));
         };
+        // Min: original 380x520; Max: 720x1000 (matching the tall File Explorer window)
+        Shell.WindowLimits.Apply(hwnd, D.WindowWidth, D.WindowHeight, 720, 1000);
         var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
         AppWindow.Move(new PointInt32(area.X + (area.Width - size.Width) / 2, area.Y + (area.Height - size.Height) / 2));
         AppWindow.Title = "DriftX";
-        UpdateMaxGlyph();
-    }
-
-    private void ToggleFullScreen()
-    {
-        if (AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen)
-        {
-            AppWindow.SetPresenter(AppWindowPresenterKind.Default);
-            if (AppWindow.Presenter is OverlappedPresenter p)
-            {
-                p.IsResizable = true;
-                p.IsMaximizable = true;
-                p.IsMinimizable = true;
-                p.SetBorderAndTitleBar(true, false);
-            }
-        }
-        else
-        {
-            AppWindow.SetPresenter(AppWindowPresenterKind.FullScreen);
-        }
-        UpdateMaxGlyph();
-    }
-
-    private void UpdateMaxGlyph()
-    {
-        if (MaxButton == null) return;
-        var max = AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen ||
-                  AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Maximized };
-        MaxButton.Content = max ? "\u2750" : "\u25A1";
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(MaxButton, max ? "Restore" : "Maximize");
     }
 
     // =========================================================================== core events
@@ -1813,11 +1782,7 @@ public sealed partial class MainWindow : Window
     private double _reducedCheck;
     private bool _rendering;
 
-    private void OnAppWindowChanged(AppWindow sender, AppWindowChangedEventArgs args)
-    {
-        UpdateMaxGlyph();
-        SyncFrameLoop();
-    }
+    private void OnAppWindowChanged(AppWindow sender, AppWindowChangedEventArgs args) => SyncFrameLoop();
 
     private void OnWindowActivated(object sender, WindowActivatedEventArgs args) => SyncFrameLoop();
 
@@ -1953,19 +1918,6 @@ public sealed partial class MainWindow : Window
     private void OnSettings(object sender, RoutedEventArgs e) => Go(Route.Settings);
     private void OnMinimize(object sender, RoutedEventArgs e) { if (AppWindow.Presenter is OverlappedPresenter p) p.Minimize(); }
 
-    private void OnMaximize(object sender, RoutedEventArgs e)
-    {
-        if (AppWindow.Presenter is OverlappedPresenter p)
-        {
-            if (p.State == OverlappedPresenterState.Maximized) p.Restore();
-            else p.Maximize();
-        }
-        else if (AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen)
-        {
-            ToggleFullScreen();
-        }
-        UpdateMaxGlyph();
-    }
     private void OnClose(object sender, RoutedEventArgs e)
     {
         if (KeepInTray) AppWindow.Hide();

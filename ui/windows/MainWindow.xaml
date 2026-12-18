@@ -80,8 +80,6 @@
             <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="-2.35" Margin="7.15,0,0,0">
                 <Button x:Name="MinButton" Style="{StaticResource WinGlyph}" Content="&#x2013;" Click="OnMinimize"
                         AutomationProperties.Name="Minimize" />
-                <Button x:Name="MaxButton" Style="{StaticResource WinGlyph}" Content="&#x25A1;" FontSize="11" Click="OnMaximize"
-                        AutomationProperties.Name="Maximize" />
                 <Button x:Name="CloseButton" Style="{StaticResource WinGlyph}" Content="&#x00D7;" Click="OnClose"
                         AutomationProperties.Name="Close" />
             </StackPanel>
