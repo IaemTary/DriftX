@@ -31,7 +31,7 @@ jobs:
           if ($env:GITHUB_REF -match '^refs/tags/v(.+)$') {
             pwsh installer/release.ps1 -Version $Matches[1] -Clean -Publish
           } else {
-            pwsh installer/release.ps1 -Version "0.0.0-dev" -Clean
+            pwsh installer/release.ps1 -Version "1.5" -Clean
           }
         shell: pwsh
       - name: Upload artifacts
