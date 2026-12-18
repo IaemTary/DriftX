@@ -4,13 +4,13 @@
 #
 #   pwsh installer/release.ps1 -Version 0.1.0
 #
-# Output: dist/releases/Drift-win-Setup.exe, Drift-win-Portable.zip (+ update packages).
+# Output: dist/releases/DriftX-win-Setup.exe, DriftX-win-Portable.zip (+ update packages).
 # -Clean wipes dist/releases first (rebuilding the same version); real releases keep history for updates.
 # -Publish fetches the previous release from GitHub first (for delta updates), then uploads this one as
 # release v<Version> (installers, packages and releases.win.json: what the app's updater reads).
 # Needs `gh auth login`. The Android APK is added to the same release separately.
 param([string]$Version = "0.1.0", [switch]$Clean, [switch]$Publish)
-$repo = "https://github.com/dan-el-7/drift"
+$repo = "https://github.com/IaemTary/DriftX"
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot
 Set-Location $root
@@ -44,8 +44,8 @@ if ($Publish) {
     if ($LASTEXITCODE) { Write-Warning "no previous release to build a delta from" }
 }
 Write-Host "pack: installer + portable"
-vpk pack --packId Drift --packVersion $Version --packDir $pub --mainExe Drift.exe `
-    --packTitle Drift --packAuthors Drift `
+vpk pack --packId DriftX --packVersion $Version --packDir $pub --mainExe Drift.exe `
+    --packTitle DriftX --packAuthors DriftX `
     --icon ui\windows\Assets\Drift.ico `
     --splashImage installer\splash.gif --splashProgressColor "#FFFFFF" `
     --shortcuts StartMenuRoot `
@@ -56,10 +56,22 @@ if ($Publish) {
     Write-Host "upload: GitHub release v$Version"
     # gh, not `vpk upload` (it hung mid-upload once): the same files the updater reads
     Push-Location $releases
-    gh release create "v$Version" --repo $repo --title "Drift $Version" --generate-notes `
-        releases.win.json RELEASES assets.win.json "Drift-$Version-full.nupkg" Drift-win-Setup.exe Drift-win-Portable.zip `
-        (Get-ChildItem "Drift-$Version-delta.nupkg" -ErrorAction SilentlyContinue)
-    $failed = $LASTEXITCODE
+    $files = @(
+        "releases.win.json", "RELEASES", "assets.win.json",
+        "DriftX-$Version-full.nupkg",
+        "DriftX-win-Setup.exe", "DriftX-win-Portable.zip"
+    ) | Where-Object { Test-Path $_ }
+    Get-ChildItem "DriftX-$Version-delta.nupkg" -ErrorAction SilentlyContinue | ForEach-Object { $files += $_.Name }
+    $exists = $false
+    gh release view "v$Version" --repo $repo *> $null
+    if ($LASTEXITCODE -eq 0) { $exists = $true }
+    if ($exists) {
+        gh release upload "v$Version" --repo $repo --clobber @files
+        $failed = $LASTEXITCODE
+    } else {
+        gh release create "v$Version" --repo $repo --title "DriftX $Version" --generate-notes @files
+        $failed = $LASTEXITCODE
+    }
     Pop-Location
-    if ($failed) { throw "gh release create failed" }
+    if ($failed) { throw "gh release upload/create failed" }
 }
