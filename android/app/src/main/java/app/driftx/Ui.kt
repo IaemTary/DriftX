@@ -7,6 +7,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings as SysSettings
+import android.webkit.MimeTypeMap
+import java.io.File
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -51,6 +53,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -220,6 +223,7 @@ private sealed interface Route {
 private val dismissed = mutableStateListOf<Long>()
 /** Transfers sent to the background (Hide, or back): they keep running; home shows them as chips. */
 private val hidden = mutableStateListOf<Long>()
+private var activeShare by mutableStateOf<Long?>(null)
 private var appsOpen by mutableStateOf(false)
 private var historyOpen by mutableStateOf(false)
 private var updatePopup by mutableStateOf(false)
@@ -227,7 +231,9 @@ private val finished = setOf(TState.Done, TState.Failed, TState.Declined, TState
 
 private fun route(): Route {
     Drift.transfers.firstOrNull { it.state == TState.Request }?.let { return Route.Request(it) }
-    Drift.transfers.firstOrNull { (it.state == TState.Waiting || it.state == TState.Xfer) && it.share !in hidden }?.let { return Route.Xfer(it) }
+    val active = Drift.transfers.filter { (it.state == TState.Waiting || it.state == TState.Xfer) && it.share !in hidden }
+    active.firstOrNull { it.share == activeShare }?.let { return Route.Xfer(it) }
+    active.firstOrNull()?.let { return Route.Xfer(it) }
     if (Drift.outbox != null) return Route.Pick
     Drift.transfers.firstOrNull()?.takeIf { it.state in finished && it.share !in dismissed }?.let { return Route.Done(it) }
     return Route.Home
@@ -505,7 +511,12 @@ private fun Pick() {
     Running()
     // as on the desktop: the devices are drops on the stage, named under each one; tap one to send
     T("Send ${Drift.outboxTitle()}", 22.sp, weight = 600, tracking = (-0.02).em, maxLines = 1)
-    T(if (Drift.devices.isEmpty()) "Looking for nearby devices…" else "Choose a device", 13.sp, p.g1)
+    val sub = when {
+        Drift.compressingSend -> "Packing files into a zip…"
+        Drift.devices.isEmpty() -> "Looking for nearby devices…"
+        else -> "Choose a device"
+    }
+    T(sub, 13.sp, p.g1)
     // more files/folders while choosing a device: they join the ones already chosen
     val moreFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         val box = Drift.outbox
@@ -595,18 +606,41 @@ private fun Request(t: Transfer) {
 @Composable
 private fun Xfer(t: Transfer) {
     val p = LocalPal.current
+    val active = Drift.transfers.filter { it.state == TState.Waiting || it.state == TState.Xfer }
+    if (active.size > 1) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            for (a in active) {
+                val label = "${if (a.incoming) "↓" else "↑"} ${a.peer} · ${if (a.state == TState.Waiting) "waiting" else "${(a.progress * 100).toInt()}%"}"
+                Pill(label, primary = a.share == t.share, tight = true) { activeShare = a.share }
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+    }
     if (t.state == TState.Waiting) {
         T("Waiting for ${t.peer}", 13.sp, p.g1, maxLines = 1)
         t.pin?.let { Code(it) }
         T("to accept ${t.phrase}", 17.sp, weight = 500, maxLines = 2)
     } else {
         T(t.title, 22.sp, weight = 600, tracking = (-0.02).em, maxLines = 1)
-        // MainWindow.XferLine: "266 MB of 485 MB · 54%"
-        T("${mb(t.done)} of ${mb(t.total)} · ${kotlin.math.floor(t.progress * 100).toInt()}%", 13.sp, p.g1)
+        val pct = kotlin.math.floor(t.progress * 100).toInt()
+        val remaining = (t.total - t.done).coerceAtLeast(0)
+        val eta = if (t.bps > 1f && remaining > 0) {
+            val sec = (remaining / t.bps).toLong().coerceAtLeast(0)
+            val text = when {
+                sec < 60 -> "${sec}s"
+                sec < 3600 -> "${sec / 60}m ${sec % 60}s"
+                else -> "${sec / 3600}h ${sec / 60 % 60}m"
+            }
+            " · ~$text left"
+        } else ""
+        val sp = if (t.bps > 1f) " · ${rate(t.bps)}" else ""
+        T("${mb(t.done)} of ${mb(t.total)} · $pct%$sp$eta", 13.sp, p.g1)
     }
     Spacer(Modifier.height(14.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        // Hide: back to home while this keeps going (send more meanwhile, as on the desktop)
         Pill("Hide") { hidden += t.share }
         Pill("Cancel") { Drift.cancel(t) }
         if (t.share in Blitz.unlocked && t.state == TState.Xfer) {
@@ -633,18 +667,21 @@ private fun Done(t: Transfer) {
     Spacer(Modifier.height(14.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Pill("Done") { dismissed += t.share; Drift.reannounce() }
-        // a send that failed: back to choosing a device, with the same files
         val again = t.sent
-        // only part went through: offer to send just what's left instead of everything again
         val res = t.results()
         val rest = if (again != null && res.size == again.uris.size && res.any { it == FileResult.OK } && res.any { it != FileResult.OK }) {
             val left = res.indices.filter { res[it] != FileResult.OK }
-            Outbox(left.map { again.uris[it] }, null, left.map { again.names.getOrNull(it) ?: "" })
+            Outbox(
+                left.map { again.uris[it] }, null,
+                left.map { again.names.getOrNull(it) ?: "" },
+                left.map { again.kinds.getOrNull(it) ?: "file" },
+            )
         } else null
         if (rest != null && !t.incoming && (t.state == TState.Failed || t.state == TState.Cancelled))
             Pill("Send the rest", primary = true, tight = true) { dismissed += t.share; Drift.outbox = rest; Drift.scan(true) }
         if (t.state == TState.Failed && !t.incoming && again != null)
             Pill("Try again", primary = rest == null, tight = rest != null) { dismissed += t.share; Drift.outbox = again; Drift.scan(true) }
+        if (t.state == TState.Failed) Pill("Log", tight = true) { Drift.shareLog(ctx) }
         if (t.state == TState.Done && t.incoming) {
             val text = t.text
             when {
@@ -653,8 +690,16 @@ private fun Done(t: Transfer) {
                     Pill("Open", primary = true) { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(text))) } }
                 }
                 text != null -> Pill("Copy", primary = true) { copy(ctx, text) }
-                t.savedUris.size == 1 -> Pill("Open", primary = true) { open(ctx, t.savedUris[0]) }
-                else -> Pill("Show", primary = true) { runCatching { ctx.startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+                else -> {
+                    val uris = t.savedUris.filter { it != Uri.EMPTY }
+                    val paths = t.savedPaths.filter { it.isNotBlank() }
+                    if (uris.size == 1) Pill("Open", primary = true) { open(ctx, uris[0]) }
+                    else if (paths.size == 1 && uris.isEmpty()) {
+                        val u = fileUriFor(ctx, paths[0])
+                        if (u != null) Pill("Open", primary = true) { openSavedUri(ctx, u, File(paths[0]).name) }
+                        else Pill("Show", primary = true) { Drift.openSavedLocation(ctx, t) }
+                    } else Pill("Show", primary = true) { Drift.openSavedLocation(ctx, t) }
+                }
             }
         }
     }
@@ -687,6 +732,7 @@ private fun SettingsSheet(close: () -> Unit, onPage: (Boolean) -> Unit) {
     val ctx = LocalContext.current
     var page by remember { mutableStateOf("main") }
     var savingFolderOpen by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf<TrustedDevice?>(null) }
     LaunchedEffect(page) { onPage(page != "main") }
     val pagePeek = rememberBackPeek(page != "main") { page = "main" }
     Box(Modifier.fillMaxSize()) {
@@ -729,6 +775,17 @@ private fun SettingsSheet(close: () -> Unit, onPage: (Boolean) -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (l in Look.entries) Pill(l.name, primary = Drift.look == l, modifier = Modifier.weight(1f), tight = true) { Drift.useLook(l) }
                 }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                T("If file exists", 13.sp, p.g1)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for ((mode, label) in listOf("rename" to "Rename", "overwrite" to "Overwrite", "skip" to "Skip"))
+                        Pill(label, primary = Drift.collisionMode == mode, modifier = Modifier.weight(1f), tight = true) { Drift.setCollisionMode(mode) }
+                }
+            }
+            Setting("Compress before send", if (Drift.compressBeforeSend) "On" else "Off", "Zips selected files before sending.") {
+                Drift.setCompressBeforeSend(!Drift.compressBeforeSend)
             }
             Setting("Link details", if (Drift.linkDetails) "On" else "Off", "Shows how each transfer travels: Bluetooth, Wi-Fi Direct or your network.") {
                 Drift.showLinkDetails(!Drift.linkDetails)
@@ -776,16 +833,21 @@ private fun SettingsSheet(close: () -> Unit, onPage: (Boolean) -> Unit) {
             for (d in Drift.trusted) key(d.id) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        T(d.name, 17.sp, weight = 500, maxLines = 1)
+                        T(Drift.trustedAliasMap[d.id] ?: d.name, 17.sp, weight = 500, maxLines = 1)
                         T(d.id.uppercase(), 11.sp, p.g1, mono = true, tracking = 0.06.em)
                     }
-                    Pill("Remove") { Drift.untrust(d.id) }
+                    Pill("Rename", tight = true) { renaming = d }
+                    Spacer(Modifier.width(6.dp))
+                    Pill("Remove", tight = true) { Drift.untrust(d.id) }
                 }
             }
         }
     }
     if (savingFolderOpen) {
         SavingFolderDialog(onDismiss = { savingFolderOpen = false })
+    }
+    renaming?.let { d ->
+        TrustedRenameDialog(d, onDismiss = { renaming = null })
     }
     }
 }
@@ -1349,8 +1411,10 @@ private fun CloseIcon(color: Color, modifier: Modifier = Modifier) {
 @Composable
 private fun FileResults(t: Transfer) {
     val p = LocalPal.current
+    val ctx = LocalContext.current
     val res = t.results()
     T("${res.count { it == FileResult.OK }} of ${t.files.size} ${if (t.incoming) "received" else "sent"}", 13.sp, p.fg, weight = 500)
+    var okIdx = 0
     Column(Modifier.heightIn(max = 200.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
         t.files.forEachIndexed { i, f ->
             val r = res.getOrElse(i) { FileResult.NOT_SENT }
@@ -1360,7 +1424,18 @@ private fun FileResults(t: Transfer) {
                 FileResult.CUT_OFF -> " · cut off"
                 else -> if (t.incoming) " · not received" else " · not sent"
             }
-            T("$mark  ${f.name}$note", 13.sp, if (r == FileResult.OK) p.g1 else p.fg, maxLines = 1)
+            val uri = if (t.incoming && r == FileResult.OK) {
+                val u = t.savedUris.getOrNull(okIdx)?.takeIf { it != Uri.EMPTY }
+                    ?: t.savedPaths.getOrNull(okIdx)?.let { fileUriFor(ctx, it) }
+                okIdx++
+                u
+            } else null
+            T(
+                "$mark  ${f.name}$note", 13.sp,
+                if (r == FileResult.OK) p.g1 else p.fg,
+                maxLines = 1,
+                modifier = if (uri != null) Modifier.clip(RoundedCornerShape(8.dp)).clickable { openSavedUri(ctx, uri, f.name) }.padding(vertical = 2.dp) else Modifier,
+            )
         }
     }
 }
@@ -1371,6 +1446,7 @@ private fun stamp(time: Long): String =
 @Composable
 private fun HistorySheet(close: () -> Unit) {
     val p = LocalPal.current
+    val ctx = LocalContext.current
     var open by remember { mutableStateOf<Long?>(null) }
     Column(Modifier.fillMaxSize().background(p.bg).systemBarsPadding().padding(start = 20.dp, end = 20.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1407,9 +1483,24 @@ private fun HistorySheet(close: () -> Unit) {
                         if (isOpen) {
                             for (f in h.files) {
                                 val mark = when (f.result) { FileResult.OK -> "✓"; FileResult.CUT_OFF -> "✗"; else -> "○" }
-                                T("$mark  ${f.name}", 12.sp, if (f.result == FileResult.OK) p.g1 else p.fg, maxLines = 1)
+                                val uri = if (h.incoming && f.result == FileResult.OK) resolveHistoryUri(ctx, f) else null
+                                T(
+                                    "$mark  ${f.name}", 12.sp,
+                                    if (f.result == FileResult.OK) p.g1 else p.fg,
+                                    maxLines = 1,
+                                    modifier = if (uri != null) Modifier.clip(RoundedCornerShape(8.dp)).clickable { openSavedUri(ctx, uri, f.name) }.padding(vertical = 2.dp) else Modifier,
+                                )
                             }
                             if (h.count > h.files.size) T("+ ${h.count - h.files.size} more", 12.sp, p.g1)
+                            Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                val firstPath = h.files.firstOrNull { it.result == FileResult.OK && !it.path.isNullOrBlank() }?.path
+                                if (h.incoming && firstPath != null) {
+                                    T("Open folder ›", 12.sp, p.g1, weight = 500,
+                                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { Drift.openFolderPath(ctx, firstPath) }.padding(vertical = 4.dp))
+                                }
+                                T("Delete", 12.sp, p.g1, weight = 500,
+                                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { History.remove(h); open = null }.padding(vertical = 4.dp))
+                            }
                         }
                     }
                 }
@@ -1417,7 +1508,6 @@ private fun HistorySheet(close: () -> Unit) {
         }
     }
 }
-
 
 // ------------------------------------------------------------------ app updates
 
@@ -1589,5 +1679,75 @@ private fun packApksStore(src: List<java.io.File>, dest: java.io.File): Boolean 
         false
     } finally {
         if (tmp.exists()) tmp.delete()
+    }
+}
+
+
+private fun fileUriFor(ctx: Context, path: String): Uri? = runCatching {
+    val f = File(path)
+    if (!f.exists()) null else androidx.core.content.FileProvider.getUriForFile(ctx, "app.driftx.logs", f)
+}.getOrNull()
+
+private fun resolveHistoryUri(ctx: Context, f: HistoryFile): Uri? {
+    f.uri?.let { u -> runCatching { Uri.parse(u) }.getOrNull()?.let { return it } }
+    f.path?.let { p -> fileUriFor(ctx, p)?.let { return it } }
+    Drift.findSavedFile(f.name)?.let { p -> fileUriFor(ctx, p)?.let { return it } }
+    return null
+}
+
+private fun openSavedUri(ctx: Context, uri: Uri, name: String) {
+    val ext = name.substringAfterLast('.', "").lowercase()
+    val mime = when (ext) {
+        "apk" -> "application/vnd.android.package-archive"
+        "apks", "xapk", "apkm", "aab" -> "application/octet-stream"
+        else -> MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
+            ?: ctx.contentResolver.getType(uri)
+            ?: "*/*"
+    }
+    val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+    val launch = if (ext == "apk") intent else Intent.createChooser(intent, "Open $name").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { ctx.startActivity(launch) }.onFailure {
+        Drift.notice = Notice("Can't open $name", it.message)
+    }
+}
+
+@Composable
+private fun TrustedRenameDialog(device: TrustedDevice, onDismiss: () -> Unit) {
+    val p = LocalPal.current
+    var text by remember { mutableStateOf(Drift.trustedAliasMap[device.id] ?: device.name) }
+    BackHandler(enabled = true) { onDismiss() }
+    Box(
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.78f))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onDismiss() }
+            .systemBarsPadding().padding(24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))
+                .background(p.fg.copy(alpha = 0.035f).compositeOver(p.bg))
+                .border(1.dp, p.g2.copy(alpha = 0.7f), RoundedCornerShape(28.dp))
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                .padding(horizontal = 20.dp, vertical = 22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            T("Rename trusted device", 19.sp, p.fg, weight = 600, tracking = (-0.02).em)
+            T(device.id.uppercase(), 11.sp, p.g1, mono = true, tracking = 0.06.em, maxLines = 1)
+            BasicTextField(
+                value = text,
+                onValueChange = { text = it.take(40) },
+                singleLine = true,
+                textStyle = TextStyle(color = p.fg, fontSize = 16.sp, fontFamily = Geist, fontWeight = FontWeight(500)),
+                cursorBrush = SolidColor(p.fg),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { Drift.setTrustedAlias(device.id, text); onDismiss() }),
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, p.g2, RoundedCornerShape(14.dp)).padding(12.dp),
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Pill("Cancel", modifier = Modifier.weight(1f)) { onDismiss() }
+                Pill("Save", primary = true, modifier = Modifier.weight(1f)) { Drift.setTrustedAlias(device.id, text); onDismiss() }
+            }
+        }
     }
 }

@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Settings > Log > Share log: a copy of the core's log, handed to the share sheet. -->
 <paths>
     <cache-path name="logs" path="logs/" />
-    <!-- Updater: the downloaded APK, handed to the installer -->
     <external-files-path name="update" path="Download/update/" />
+    <external-path name="external_storage" path="." />
 </paths>

@@ -59,6 +59,7 @@ class VisibleService : Service() {
         val progress: Int? = null,
         val busy: Boolean = false,
         val expanded: String? = null,
+        val cancelShare: Long? = null,
     )
     private var shown: Status? = null
     private var lastProgressAt = -1_000L
@@ -85,11 +86,11 @@ class VisibleService : Service() {
         if (transfer != null) {
             val detail = if (transfers.size > 1) "${transfers.size} active transfers" else transfer.title
             if (transfer.state == TState.Waiting) {
-                return Status("Waiting for ${transfer.peer}", detail, busy = true)
+                return Status("Waiting for ${transfer.peer}", detail, busy = true, cancelShare = transfer.share)
             }
             val direction = if (transfer.incoming) "Receiving" else "Sending"
             val peer = if (transfer.incoming) "from ${transfer.peer}" else "to ${transfer.peer}"
-            if (transfer.total <= 0) return Status("$direction $peer", detail, busy = true)
+            if (transfer.total <= 0) return Status("$direction $peer", detail, busy = true, cancelShare = transfer.share)
 
             val percent = (transfer.progress * 100).toInt()
             val remaining = (transfer.total - transfer.done).coerceAtLeast(0)
@@ -98,7 +99,7 @@ class VisibleService : Service() {
             val summary = "$percent%" + (estimate?.let { " · $it" } ?: "")
             val speed = rate?.let { "${size(it.toLong())}/s · " }.orEmpty()
             val sizes = "$speed${size(remaining)} left · ${size(transfer.total)} total"
-            return Status("$direction ${transfer.title}", summary, percent, busy = true,
+            return Status("$direction ${transfer.title}", summary, percent, busy = true, cancelShare = transfer.share,
                 expanded = "$summary\n$sizes\n$direction $peer" +
                     if (transfers.size > 1) " · $detail" else "")
         }
@@ -134,6 +135,16 @@ class VisibleService : Service() {
             .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
             .apply { if (s.busy) setCategory(Notification.CATEGORY_PROGRESS).setProgress(100, s.progress ?: 0, s.progress == null) }
             .apply { s.expanded?.let { setStyle(Notification.BigTextStyle().bigText(it)) } }
+            .apply {
+                s.cancelShare?.let { share ->
+                    val cancel = PendingIntent.getBroadcast(
+                        this@VisibleService, (share * 3 + 1).toInt(),
+                        Intent(this@VisibleService, CancelTransfer::class.java).putExtra("share", share),
+                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                    )
+                    addAction(Notification.Action.Builder(null, "Cancel", cancel).build())
+                }
+            }
             .build()
     }
 
@@ -199,5 +210,13 @@ class VisibleService : Service() {
         }
 
         fun transferChanged(progressOnly: Boolean = false) { active?.update(progressOnly) }
+    }
+}
+
+
+class CancelTransfer : android.content.BroadcastReceiver() {
+    override fun onReceive(ctx: Context, i: Intent) {
+        val share = i.getLongExtra("share", -1)
+        if (share != -1L) Drift.transfers.firstOrNull { it.share == share }?.let { Drift.cancel(it) }
     }
 }

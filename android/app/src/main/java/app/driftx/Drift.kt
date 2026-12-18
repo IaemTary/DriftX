@@ -69,6 +69,7 @@ class Transfer(
     var warnedWeak = false
     val saved = mutableStateListOf<String>()
     val savedUris = mutableStateListOf<Uri>()
+    val savedPaths = mutableStateListOf<String>()
     val progress get() = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f
 
     /** The title inside a sentence ("wants to share a link"); file names keep their case. */
@@ -116,6 +117,14 @@ object Drift {
         private set
     /** Saved custom folders (up to 4). */
     val customFolders = mutableStateListOf<CustomFolder>()
+    var collisionMode by mutableStateOf("rename")
+        private set
+    var compressBeforeSend by mutableStateOf(false)
+        private set
+    var compressingSend by mutableStateOf(false)
+        private set
+    var trustedAliasMap by mutableStateOf(mapOf<String, String>())
+        private set
     /** Show the link type (Bluetooth, Wi-Fi Direct...) in the status line and transfer screen. */
     var linkDetails by mutableStateOf(false)
         private set
@@ -148,6 +157,19 @@ object Drift {
         name = prefs.getString("name", null)?.takeIf { it.isNotBlank() } ?: systemName()
         linkDetails = prefs.getBoolean("link_details", false)
         look = runCatching { Look.valueOf(prefs.getString("look", null) ?: "Ink") }.getOrDefault(Look.Ink)
+        collisionMode = prefs.getString("collision_mode", null) ?: "rename"
+        compressBeforeSend = prefs.getBoolean("compress_before_send", false)
+        trustedAliasMap = runCatching {
+            val o = JSONObject(prefs.getString("trusted_aliases", "{}") ?: "{}")
+            val m = LinkedHashMap<String, String>()
+            val keys = o.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val v = o.optString(k)
+                if (v.isNotBlank()) m[k] = v
+            }
+            m
+        }.getOrDefault(emptyMap())
         savePreset = prefs.getString("save_preset", null) ?: "DriftX"
         val persisted = app.contentResolver.persistedUriPermissions.map { it.uri.toString() }.toSet()
         runCatching {
@@ -215,6 +237,25 @@ object Drift {
     fun useLook(l: Look) {
         look = l
         prefs.edit().putString("look", l.name).apply()
+    }
+
+    fun setCollisionMode(mode: String) {
+        collisionMode = mode
+        prefs.edit().putString("collision_mode", mode).apply()
+    }
+
+    fun setCompressBeforeSend(on: Boolean) {
+        compressBeforeSend = on
+        prefs.edit().putBoolean("compress_before_send", on).apply()
+    }
+
+    fun setTrustedAlias(id: String, alias: String) {
+        val m = trustedAliasMap.toMutableMap()
+        if (alias.isBlank()) m.remove(id) else m[id] = alias.trim().take(40)
+        trustedAliasMap = m
+        val o = JSONObject()
+        for ((k, v) in m) o.put(k, v)
+        prefs.edit().putString("trusted_aliases", o.toString()).apply()
     }
 
     fun showLinkDetails(on: Boolean) {
@@ -352,25 +393,35 @@ object Drift {
         }
     }
 
-    private fun moveToPreset(preset: String, path: String, categorize: Boolean, done: (Uri?) -> Unit) = Thread {
+    private fun moveToPreset(preset: String, path: String, categorize: Boolean, done: (Uri?, String?) -> Unit) = Thread {
         runCatching {
             val f = File(path)
             val destRoot = presetDir(preset)
             destRoot.mkdirs()
             val rel = runCatching { f.parentFile!!.relativeTo(downloadDir).path }.getOrDefault("")
-            val cleanRel = if (rel == ".") "" else rel
+            val safeRel = sanitizeRelPath(rel)
+            val name = sanitizeFileName(f.name)
             val destParent = when {
-                // Download (primary) or custom folder: just preserve any folder structure
-                !categorize -> if (cleanRel.isNotEmpty()) File(destRoot, cleanRel).apply { mkdirs() } else destRoot
-                // Loose file (Files/Media/Apps picker): sort by extension into Apps/Compressed/Videos/...
-                cleanRel.isEmpty() -> File(destRoot, categoryForName(f.name)).apply { mkdirs() }
-                // Sent inside a folder: put it under Folders/ (avoid Folders/Folders if already named that)
-                cleanRel == "Folders" || cleanRel.startsWith("Folders/") -> File(destRoot, cleanRel).apply { mkdirs() }
-                else -> File(destRoot, "Folders/$cleanRel").apply { mkdirs() }
+                !categorize -> if (safeRel.isNotEmpty()) File(destRoot, safeRel).apply { mkdirs() } else destRoot
+                safeRel.isEmpty() -> File(destRoot, categoryForName(name)).apply { mkdirs() }
+                safeRel == "Folders" || safeRel.startsWith("Folders/") -> File(destRoot, safeRel).apply { mkdirs() }
+                else -> File(destRoot, "Folders/$safeRel").apply { mkdirs() }
             }
-            val candidate = File(destParent, f.name)
-            val dest = if (f.canonicalPath == candidate.canonicalPath) f else uniqueFile(destParent, f.name)
-            val finalPath = if (f.canonicalPath == dest.canonicalPath) {
+            val candidate = File(destParent, name)
+            var dest = candidate
+            val existing = candidate.exists() && f.canonicalPath != candidate.canonicalPath
+            var skip = false
+            if (existing) {
+                when (collisionMode) {
+                    "skip" -> { skip = true; dest = candidate }
+                    "overwrite" -> { runCatching { candidate.delete() }; dest = candidate }
+                    else -> dest = uniqueFile(destParent, name)
+                }
+            }
+            val finalPath = if (skip) {
+                runCatching { f.delete() }
+                candidate.absolutePath
+            } else if (f.canonicalPath == dest.canonicalPath) {
                 dest.absolutePath
             } else if (f.renameTo(dest)) {
                 dest.absolutePath
@@ -384,31 +435,67 @@ object Drift {
             finalPath
         }.onSuccess { finalPath ->
             MediaScannerConnection.scanFile(app, arrayOf(finalPath), null) { _, uri ->
-                main.post { done(uri) }
+                main.post { done(uri, finalPath) }
             }
         }.onFailure {
-            main.post { done(null) }
+            main.post { done(null, null) }
         }
     }.start()
+
+    private fun findChildDoc(tree: Uri, parent: Uri, name: String): Uri? {
+        val cr = app.contentResolver
+        val kids = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getDocumentId(parent))
+        val cols = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+        )
+        cr.query(kids, cols, null, null, null)?.use { c ->
+            while (c.moveToNext()) {
+                if (c.getString(1) == name && c.getString(2) != DocumentsContract.Document.MIME_TYPE_DIR) {
+                    return DocumentsContract.buildDocumentUriUsingTree(tree, c.getString(0))
+                }
+            }
+        }
+        return null
+    }
 
     private fun moveToTree(tree: Uri, path: String, done: (Uri?) -> Unit) = Thread {
         val r = runCatching {
             val f = File(path)
             val cr = app.contentResolver
             var parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
-            // a folder the sender had it in: recreate it inside the chosen folder (reusing one that's already there)
             val rel = runCatching { f.parentFile!!.relativeTo(downloadDir).path }.getOrDefault("")
+            val safeRel = sanitizeRelPath(rel)
             synchronized(treeLock) {
-                for (part in rel.split('/').filter { it.isNotEmpty() && it != "." }) parent = childDir(tree, parent, part)
+                for (part in safeRel.split('/').filter { it.isNotBlank() && it != "." }) parent = childDir(tree, parent, part)
             }
-            val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(f.extension.lowercase()) ?: "application/octet-stream"
-            val doc = DocumentsContract.createDocument(cr, parent, mime, f.name) ?: error("couldn't create ${f.name}")
-            cr.openOutputStream(doc)!!.use { out -> f.inputStream().use { it.copyTo(out, 1 shl 20) } }
-            f.delete()
-            // tidy the folders the core made, once they're empty
+            val name = sanitizeFileName(f.name)
+            val existing = findChildDoc(tree, parent, name)
+            var doc: Uri? = null
+            var skip = false
+            if (existing != null) {
+                when (collisionMode) {
+                    "skip" -> { skip = true; doc = existing }
+                    "overwrite" -> {
+                        runCatching { DocumentsContract.deleteDocument(cr, existing) }
+                    }
+                    else -> {}
+                }
+            }
+            if (doc == null) {
+                val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(f.extension.lowercase()) ?: "application/octet-stream"
+                doc = DocumentsContract.createDocument(cr, parent, mime, name) ?: error("couldn't create $name")
+            }
+            if (!skip) {
+                cr.openOutputStream(doc!!)?.use { out -> f.inputStream().use { it.copyTo(out, 1 shl 20) } }
+                f.delete()
+            } else {
+                runCatching { f.delete() }
+            }
             var d = f.parentFile
             while (d != null && d != downloadDir && d.delete()) d = d.parentFile
-            doc
+            doc!!
         }
         r.exceptionOrNull()?.let { android.util.Log.w("Drift", "move to picked folder failed; kept in Download/DriftX", it) }
         main.post { done(r.getOrNull()) }
@@ -527,7 +614,30 @@ object Drift {
 
     // ---------------------------------------------------------------- shares
 
+    fun freeSpaceForDestination(): Long? {
+        if (saveTree != null) return null
+        val dir = when (savePreset) {
+            "Download" -> Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            "Quick Share" -> File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Quick Share")
+            else -> downloadDir
+        }
+        return runCatching { dir.mkdirs(); dir.usableSpace }.getOrNull()
+    }
+
     fun respond(t: Transfer, accept: Boolean, always: Boolean = false, automatic: Boolean = false) {
+        if (accept) {
+            val free = freeSpaceForDestination()
+            if (free != null && t.total > 0 && free < t.total + 50_000_000L) {
+                if (automatic) {
+                    cmd("respond", "share" to t.share, "accept" to false)
+                    t.state = TState.Declined
+                    Notices.remove(app, t.share)
+                } else {
+                    notice = Notice("Not enough space", "Need ${size(t.total)} but only ${size(free)} free in the destination.", lasting = true)
+                }
+                return
+            }
+        }
         if (accept && !VisibleService.ensure(app)) {
             if (!automatic) notice = Notice("Open DriftX to accept", "Android couldn't start background sharing.")
             return
@@ -624,8 +734,79 @@ object Drift {
 
     /** "0.2.10" > "0.2.9": compared number by number. */
 
+    private fun externalDocUri(dir: File): Uri? = runCatching {
+        val root = Environment.getExternalStorageDirectory().canonicalPath
+        val path = dir.canonicalPath
+        val rel = if (path == root) "" else path.removePrefix(root).trimStart('/')
+        DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:" + rel)
+    }.getOrNull()
+
+    fun openFolderPath(ctx: Context, path: String) {
+        val dir = File(path).parentFile ?: return
+        val uri = externalDocUri(dir)
+        if (uri != null) {
+            val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, DocumentsContract.Document.MIME_TYPE_DIR).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (runCatching { ctx.startActivity(intent) }.isSuccess) return
+        }
+        runCatching { ctx.startActivity(Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+
+    fun openSavedLocation(ctx: Context, t: Transfer) {
+        val tree = saveTree
+        val firstPath = t.savedPaths.firstOrNull { it.isNotBlank() }
+        if (firstPath != null) {
+            openFolderPath(ctx, firstPath)
+            return
+        }
+        if (tree != null) {
+            val rootId = runCatching { DocumentsContract.getTreeDocumentId(tree) }.getOrNull()
+            if (rootId != null) {
+                val uri = DocumentsContract.buildDocumentUriUsingTree(tree, rootId)
+                val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, DocumentsContract.Document.MIME_TYPE_DIR).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (runCatching { ctx.startActivity(intent) }.isSuccess) return
+            }
+        } else {
+            val dir = when (savePreset) {
+                "Download" -> Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                "Quick Share" -> File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Quick Share")
+                else -> downloadDir
+            }
+            val uri = externalDocUri(dir)
+            if (uri != null) {
+                val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, DocumentsContract.Document.MIME_TYPE_DIR).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (runCatching { ctx.startActivity(intent) }.isSuccess) return
+            }
+        }
+        runCatching { ctx.startActivity(Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+
+    fun findSavedFile(name: String): String? {
+        val base = sanitizeFileName(name.substringAfterLast('/'))
+        val rel = sanitizeRelPath(name)
+        val roots = listOfNotNull(
+            rootDriftDir, downloadDir,
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+            File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "DriftX"),
+            File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Quick Share"),
+        ).distinctBy { it.absolutePath }
+        for (root in roots) {
+            val direct = File(root, rel)
+            if (direct.isFile) return direct.absolutePath
+            val direct2 = File(root, base)
+            if (direct2.isFile) return direct2.absolutePath
+            for (cat in listOf("Apps", "Compressed", "Videos", "Photos", "Audio", "Documents", "Other", "Folders")) {
+                val f = File(File(root, cat), base)
+                if (f.isFile) return f.absolutePath
+            }
+        }
+        return null
+    }
+
     fun cancel(t: Transfer) = cmd("cancel", "share" to t.share)
-    fun untrust(id: String) = cmd("untrust", "id" to id)
+    fun untrust(id: String) {
+        if (id in trustedAliasMap) setTrustedAlias(id, "")
+        cmd("untrust", "id" to id)
+    }
 
     /**
      * Walk a folder tree from OpenDocumentTree and return every file URI plus a relative
@@ -686,6 +867,42 @@ object Drift {
      *  a symlink named like the file, pointing at our open descriptor. */
     fun send(device: Device) {
         val box = outbox ?: return
+        if (compressingSend) return
+        if (compressBeforeSend && box.uris.isNotEmpty() && box.text == null) {
+            compressingSend = true
+            val dir = File(app.cacheDir, "zipsend/${System.nanoTime()}").apply { mkdirs() }
+            val zip = File(dir, "DriftX-share-${System.currentTimeMillis()}.zip")
+            Thread {
+                val ok = runCatching {
+                    java.util.zip.ZipOutputStream(zip.outputStream().buffered(1 shl 20)).use { zos ->
+                        for ((i, uri) in box.uris.withIndex()) {
+                            val rawName = box.names.getOrNull(i)?.takeIf { it.isNotBlank() }
+                                ?: displayName(uri) ?: "file${i + 1}"
+                            val entryName = sanitizeRelPath(rawName)
+                            zos.putNextEntry(java.util.zip.ZipEntry(entryName))
+                            app.contentResolver.openInputStream(uri)?.use { it.copyTo(zos, 1 shl 20) }
+                            zos.closeEntry()
+                        }
+                    }
+                    zip.exists() && zip.length() > 0L
+                }.getOrDefault(false)
+                main.post {
+                    compressingSend = false
+                    if (!ok) {
+                        notice = Notice("Couldn't pack files", "Try sending again or turn off Compress before send in Settings.", lasting = true)
+                    } else {
+                        outbox = Outbox(listOf(Uri.fromFile(zip)), null, listOf(zip.name))
+                        sendInternal(device)
+                    }
+                }
+            }.start()
+            return
+        }
+        sendInternal(device)
+    }
+
+    private fun sendInternal(device: Device) {
+        val box = outbox ?: return
         if (!VisibleService.ensure(app)) {
             notice = Notice("Couldn't start sharing", "Keep DriftX open and try again.")
             return
@@ -700,11 +917,9 @@ object Drift {
         for ((i, uri) in box.uris.withIndex()) {
             val pfd = runCatching { app.contentResolver.openFileDescriptor(uri, "r") }.getOrNull() ?: continue
             pending.fds += pfd
-            // Relative path for the protocol (folders); symlink stays a flat unique name the core can open.
             val given = box.names.getOrNull(i)?.takeIf { it.isNotBlank() }
-            // a picked folder keeps its folders; a plain file stays one name (the other app chose it)
             val rel = given ?: (displayName(uri) ?: "file").replace('/', '_').replace('\\', '_')
-            val safeRel = rel.replace('\\', '/').split('/').filter { it.isNotBlank() && it != "." && it != ".." }.joinToString("/").ifBlank { "file" }
+            val safeRel = sanitizeRelPath(rel)
             val link = File(dir, "f$i")
             runCatching { Os.symlink("/proc/self/fd/${pfd.fd}", link.absolutePath) }.onSuccess {
                 paths.put(link.absolutePath)
@@ -717,7 +932,6 @@ object Drift {
         pending.kind = box.text?.let { if (it.startsWith("http://") || it.startsWith("https://")) "url" else "text" }
         pending.dir = dir
         if (paths.length() == 0 && texts.length() == 0) {
-            // nothing we could open: don't send an empty share and call it done
             pendingSends.remove(pending)
             pending.release()
             VisibleService.transferChanged()
@@ -840,7 +1054,7 @@ object Drift {
                 Bluetooth.listen(app, l.first, l.second, l.third)
             }
             "bt_connect" -> Bluetooth.connect(app, e.getString("mac"), e.getString("uuid"), e.getInt("port"), Bluetooth.hex(e.getString("token")))
-            "warning" -> notice = Notice(e.optString("text"), e.optString("detail").ifEmpty { null }, lasting = true)
+            "warning" -> notice = Notice(e.optString("text"), e.optString("detail").ifEmpty { null }, lasting = true, action = "Share log" to { shareLog(app) })
             "device_found" -> {
                 val d = Device(e.getString("id"), e.optString("name"), e.optString("kind"), e.optBoolean("drift"))
                 devices.removeAll { it.id == d.id }
@@ -848,7 +1062,7 @@ object Drift {
             }
             "device_lost" -> devices.removeAll { it.id == e.optString("id") }
             "incoming" -> {
-                val files = e.optJSONArray("files").items { FileItem(it.optString("name"), it.optLong("size")) }
+                val files = e.optJSONArray("files").items { FileItem(sanitizeRelPath(it.optString("name")), it.optLong("size")) }
                 val t = Transfer(
                     share, true, e.optString("from", "A device"), files, e.optString("pin").ifEmpty { null },
                     drift = e.optBoolean("drift"), trusted = e.optBoolean("trusted"),
@@ -863,7 +1077,7 @@ object Drift {
                 val t = find(share) ?: run {
                     val p = pendingSends.removeFirstOrNull()
                     if (p != null) sendsByShare[share] = p
-                    Transfer(share, false, e.optString("name"), e.optJSONArray("files").items { FileItem(it.optString("name"), it.optLong("size")) }, null, texts = p?.texts ?: 0, textKind = p?.kind).also {
+                    Transfer(share, false, e.optString("name"), e.optJSONArray("files").items { FileItem(sanitizeRelPath(it.optString("name")), it.optLong("size")) }, null, texts = p?.texts ?: 0, textKind = p?.kind).also {
                         it.state = TState.Waiting
                         it.sent = p?.box
                         transfers.add(0, it)
@@ -892,8 +1106,17 @@ object Drift {
                     savingFiles++
                     VisibleService.transferChanged()
                     moveToTree(tree, path) { doc ->
-                        if (doc != null) t?.savedUris?.add(doc)
-                        else MediaScannerConnection.scanFile(app, arrayOf(path), null) { _, uri -> if (uri != null && t != null) main.post { t.savedUris += uri } }
+                        if (doc != null) {
+                            t?.savedUris?.add(doc)
+                            t?.savedPaths?.add("")
+                        } else {
+                            MediaScannerConnection.scanFile(app, arrayOf(path), null) { _, uri ->
+                                if (t != null) main.post {
+                                    t.savedUris += (uri ?: Uri.EMPTY)
+                                    t.savedPaths += path
+                                }
+                            }
+                        }
                         savingFiles--
                         VisibleService.transferChanged()
                     }
@@ -901,8 +1124,11 @@ object Drift {
                     val categorize = preset == "DriftX" || preset == "Quick Share"
                     savingFiles++
                     VisibleService.transferChanged()
-                    moveToPreset(preset, path, categorize) { uri ->
-                        if (uri != null && t != null) main.post { t.savedUris += uri }
+                    moveToPreset(preset, path, categorize) { uri, finalPath ->
+                        if (t != null) {
+                            t.savedUris += (uri ?: Uri.EMPTY)
+                            t.savedPaths += (finalPath ?: path)
+                        }
                         savingFiles--
                         VisibleService.transferChanged()
                     }
@@ -912,7 +1138,7 @@ object Drift {
             "done" -> if (find(share) == null) {
                 sendsByShare.remove(share)?.release() ?: pendingSends.removeFirstOrNull()?.let { p ->
                     p.release()
-                    if (e.optString("outcome") == "failed") notice = Notice("Couldn't send", e.optString("error").ifEmpty { null })
+                    if (e.optString("outcome") == "failed") notice = Notice("Couldn't send", e.optString("error").ifEmpty { null }, lasting = true, action = "Share log" to { shareLog(app) })
                 }
                 VisibleService.transferChanged()
             } else find(share)?.let { t ->
@@ -963,4 +1189,19 @@ data class Outbox(
             text != null && (text.startsWith("http://") || text.startsWith("https://")) -> "A link"
             else -> "Some text"
         }
+}
+
+
+fun sanitizeFileName(name: String): String {
+    val cleaned = name.map { ch ->
+        if (ch.code < 32 || ch in "\\/:*?\"<>|") '_' else ch
+    }.joinToString("")
+    return cleaned.trim().trimEnd('.').ifBlank { "file" }
+}
+
+fun sanitizeRelPath(name: String): String {
+    val parts = name.replace('\\', '/').split('/')
+        .filter { it.isNotBlank() && it != "." && it != ".." }
+        .map { sanitizeFileName(it) }
+    return parts.joinToString("/").ifBlank { "file" }
 }

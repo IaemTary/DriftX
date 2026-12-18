@@ -70,6 +70,7 @@
             </intent-filter>
         </activity>
         <receiver android:name=".Notices$Respond" android:exported="false" />
+        <receiver android:name=".CancelTransfer" android:exported="false" />
         <service
             android:name=".DriftTile"
             android:exported="true"
