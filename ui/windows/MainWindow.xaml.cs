@@ -42,6 +42,21 @@ public sealed partial class MainWindow : Window
         public double Bps;
         public string Medium = "bluetooth";
         public string? SavedPath;
+        public List<string> SavedPaths = new();
+        public int[] Results()
+        {
+            if (State == TState.Done) return Files.Select(_ => 1).ToArray();
+            long left = Done;
+            var broken = false;
+            var res = new List<int>();
+            foreach (var f in Files)
+            {
+                if (!broken && left >= f.Size) { left -= f.Size; res.Add(1); }
+                else if (!broken && left > 0) { broken = true; left = 0; res.Add(2); }
+                else { broken = true; res.Add(0); }
+            }
+            return res.ToArray();
+        }
         public int Texts;
         public long SetupMs;       // how long the fast link took to set up
         public bool? StayedOnline; // measured while on a direct/hosted link (null = not measured)
@@ -74,7 +89,9 @@ public sealed partial class MainWindow : Window
         /// Start Drift when you sign in to Windows.
         public bool OpenAtSignIn { get; set; }
         public bool KeepInTray { get; set; } = true;
-        public string Folder { get; set; } = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+        public string Folder { get; set; } = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "DriftX");
+        public string CollisionMode { get; set; } = "rename";
+        public List<string> CustomFolders { get; set; } = new();
     }
 
     private readonly ICore _core;
@@ -284,8 +301,12 @@ public sealed partial class MainWindow : Window
                 t.TextKind = e.TextKind ?? t.TextKind;
                 break;
             case "saved" when Find(e.Share) is { } t:
-                t.SavedPath = e.Path;
+            {
+                var finalPath = CategorizeSaved(e.Path);
+                t.SavedPath = finalPath;
+                t.SavedPaths.Add(finalPath);
                 break;
+            }
             case "done":
             {
                 var t = Find(e.Share);
@@ -441,6 +462,7 @@ public sealed partial class MainWindow : Window
 
         ShowSheet(sheet);
         Headline.Visibility = sheet ? Visibility.Collapsed : Visibility.Visible;
+        Subline.Visibility = sheet ? Visibility.Collapsed : Visibility.Visible;
         Actions.Visibility = sheet ? Visibility.Collapsed : Visibility.Visible;
         if (sheet) { _sheetSig = ""; RenderSheet(); }
         RenderFooter(fresh: true);
@@ -476,11 +498,12 @@ public sealed partial class MainWindow : Window
                 p = !_everyone ? "Only you can send from here · drop or paste to send"
                     : _s.AlwaysVisible ? "Everyone nearby can see you · drop or paste to send"
                     : $"Everyone can see you for {Clock(_visLeft)} · drop or paste to send";
+                acts.Add(Pill(!_everyone ? "Hidden" : _s.AlwaysVisible ? "Always" : "10 min", false, CycleVisibility));
                 acts.Add(Pill("Media", false, () => _ = PickFiles("media")));
                 acts.Add(Pill("Apps", false, () => _ = PickFiles("apps")));
+                acts.Add(Pill("History \u203a", false, () => Go(Route.Activity)));
                 acts.Add(Pill("Files", true, () => _ = PickFiles("files")));
                 acts.Add(Pill("Folder", false, () => _ = PickFolderToSend()));
-                if (!_everyone) acts.Add(Pill("Be visible", false, () => SetEveryone(true)));
                 break;
             case Route.Devices:
                 h = _sendText is { } st ? (st.kind == "url" ? "Send a link" : "Send some text")
@@ -491,6 +514,7 @@ public sealed partial class MainWindow : Window
                 {
                     acts.Add(Pill("Add media", false, () => _ = PickFiles("media", add: true)));
                     acts.Add(Pill("Add apps", false, () => _ = PickFiles("apps", add: true)));
+                    acts.Add(Pill("History \u203a", false, () => Go(Route.Activity)));
                     acts.Add(Pill("Add files", false, () => _ = PickFiles("files", add: true)));
                     acts.Add(Pill("Add folder", false, () => _ = PickFolderToSend(add: true)));
                 }
@@ -513,7 +537,15 @@ public sealed partial class MainWindow : Window
                 // a Drift device: accept and trust it, so next time there's no prompt
                 if (t.Drift && !t.Trusted)
                     acts.Add(Pill("Always accept", false, () => { _core.Respond(t.Share, true); _core.Trust(t.Share); t.Trusted = true; _notices?.Remove(t.Share); t.State = TState.Xfer; Go(Route.Transfer, t); }));
-                acts.Add(Pill("Accept", true, () => { _core.Respond(t.Share, true); _notices?.Remove(t.Share); t.State = TState.Xfer; Go(Route.Transfer, t); }));
+                acts.Add(Pill("Accept", true, () =>
+                {
+                    if (!HasSpace(t))
+                    {
+                        ShowNotice("Not enough space", $"Need {Mb(t.Size)} but there isn't enough free space in {_s.Folder}.", 6000);
+                        return;
+                    }
+                    _core.Respond(t.Share, true); _notices?.Remove(t.Share); t.State = TState.Xfer; Go(Route.Transfer, t);
+                }));
                 break;
             case Route.Transfer when t != null:
                 h = t.Title;
@@ -534,14 +566,28 @@ public sealed partial class MainWindow : Window
             }
             case Route.Done when t != null:
                 h = t.Incoming ? $"Saved to {System.IO.Path.GetFileName(_s.Folder.TrimEnd('\\'))}" : $"Sent to {t.Peer}";
-                p = t.Title + (_s.Details && t.StayedOnline is { } stayed ? (stayed ? " · PC stayed online" : " · PC went offline") : "");
+                var res = t.Results();
+                var okCount = res.Count(r => r == 1);
+                if ((t.State == TState.Failed || t.State == TState.Cancelled) && t.Files.Length > 1)
+                    p = $"{okCount} of {t.Files.Length} {(t.Incoming ? "received" : "sent")}";
+                else
+                    p = t.Title + (_s.Details && t.StayedOnline is { } stayed ? (stayed ? " · PC stayed online" : " · PC went offline") : "");
                 if (t.Incoming)
                 {
                     var saved = t.SavedPath;
                     acts.Add(Pill("Open", true, () => Launch(saved ?? _s.Folder), inverted: true));
                     acts.Add(Pill("Show in folder", false, () => Launch("explorer.exe", saved != null ? $"/select,\"{saved}\"" : $"\"{_s.Folder}\""), inverted: true));
                 }
-                else acts.Add(Pill("Done", true, () => Go(Route.Home), inverted: true));
+                else
+                {
+                    if ((t.State == TState.Failed || t.State == TState.Cancelled) && t.SendPaths is { Count: > 0 } sp)
+                    {
+                        var restPaths = sp.Where((_, i) => i >= res.Length || res[i] != 1).ToList();
+                        if (restPaths.Count > 0 && restPaths.Count < sp.Count)
+                            acts.Add(Pill("Send the rest", true, () => { Go(Route.Home); ChooseDevice(restPaths); }, inverted: true));
+                    }
+                    acts.Add(Pill("Done", true, () => Go(Route.Home), inverted: true));
+                }
                 break;
             case Route.Activity:
             {
@@ -551,7 +597,7 @@ public sealed partial class MainWindow : Window
             }
             case Route.Settings:
                 if (fresh) _settingsPage = "main";
-                p = $"DriftX {Shell.Updates.Version ?? "dev"} · works with Quick Share";
+                p = "";
                 if (Shell.Updates.Available is { } upd) acts.Add(Pill($"Update to {upd}", true, () => _ = UpdateNow()));
                 // the core's log, for a problem report (it restarts with Drift: this session only)
                 acts.Add(Pill("Show log", false, () => Launch("explorer.exe", $"/select,\"{System.IO.Path.Combine(Shell.DataDir.Path, "core.log")}\"")));
@@ -567,9 +613,12 @@ public sealed partial class MainWindow : Window
             var root = Content?.XamlRoot; // null until the window is first shown
             var keyboard = root != null && Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(root) is Control { FocusState: FocusState.Keyboard };
             Actions.Children.Clear();
-            foreach (var b in acts) Actions.Children.Add(b);
-            // Removing the focused button would push focus (and its rectangle) onto the title bar.
-            // Keep focus in the footer, and only show a focus ring if the keyboard was in use.
+            for (var i = 0; i < acts.Count; i += 3)
+            {
+                var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+                foreach (var b in acts.Skip(i).Take(3)) row.Children.Add(b);
+                Actions.Children.Add(row);
+            }
             if (root != null && acts.Count > 0) acts[0].Focus(keyboard ? FocusState.Keyboard : FocusState.Pointer);
         }
         if (fresh) Rise(Footer);
@@ -581,6 +630,17 @@ public sealed partial class MainWindow : Window
     {
         if (t.State != TState.Xfer) return "Waiting";
         var line = $"{Mb(t.Done)} of {Mb(t.Size)} · {Math.Floor(t.P * 100)}%";
+        if (t.Bps > 1)
+        {
+            var remaining = Math.Max(0, t.Size - t.Done);
+            if (remaining > 0)
+            {
+                var sec = (long)(remaining / t.Bps);
+                var eta = sec < 60 ? $"{sec}s" : sec < 3600 ? $"{sec / 60}m {sec % 60}s" : $"{sec / 3600}h {sec / 60 % 60}m";
+                line += $" · ~{eta} left";
+            }
+            line += $" · {Rate(t.Bps)}";
+        }
         // Link details: whether this PC kept its internet goes here (the title bar has no room)
         if (_s.Details && t.StayedOnline is { } on) line += on ? " · PC online" : " · PC went offline";
         return line;
@@ -1202,8 +1262,26 @@ public sealed partial class MainWindow : Window
                 SaveSettings();
                 SetEveryone(i != 2);
             }), _s.AlwaysVisible ? "Phones nearby can always find this PC." : null));
-            var folder = Pill("Change…", false, () => _ = PickFolder());
-            SheetBody.Children.Add(Setting("Save to", folder, _s.Folder));
+            var saveRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            void SetPreset(string preset)
+            {
+                var up = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                _s.Folder = preset switch
+                {
+                    "DriftX" => System.IO.Path.Combine(up, "DriftX"),
+                    "Quick Share" => System.IO.Path.Combine(up, "Downloads", "Quick Share"),
+                    _ => System.IO.Path.Combine(up, "Downloads"),
+                };
+                SaveSettings();
+                _core.Configure(_s.Name, _s.Folder);
+                RenderSheet();
+            }
+            saveRow.Children.Add(Pill("DriftX", _s.Folder.EndsWith("\\DriftX"), () => SetPreset("DriftX")));
+            saveRow.Children.Add(Pill("Download", _s.Folder.EndsWith("\\Downloads"), () => SetPreset("Download")));
+            saveRow.Children.Add(Pill("Quick Share", _s.Folder.EndsWith("\\Quick Share"), () => SetPreset("Quick Share")));
+            saveRow.Children.Add(Pill("Change…", false, () => _ = PickFolder()));
+            SheetBody.Children.Add(Setting("Save to", saveRow, _s.Folder));
+            SheetBody.Children.Add(Setting("If file exists", Seg([("Rename", _s.CollisionMode == "rename"), ("Overwrite", _s.CollisionMode == "overwrite"), ("Skip", _s.CollisionMode == "skip")], i => { _s.CollisionMode = i == 0 ? "rename" : i == 1 ? "overwrite" : "skip"; SaveSettings(); RenderSheet(); }), null));
             SheetBody.Children.Add(Setting("Look", Seg([("Ink", _s.Look == "ink"), ("Monolith", _s.Look == "mono"), ("Field", _s.Look == "field")], i => { SetLook(i switch { 1 => "mono", 2 => "field", _ => "ink" }); SaveSettings(); RenderSheet(); }), null));
             SheetBody.Children.Add(Setting("Link details", Toggle("Link details", _s.Details, v => { _s.Details = v; SaveSettings(); }), "Adds the link type and whether your Wi-Fi stayed on."));
             var trusted = new Button
@@ -1230,6 +1308,16 @@ public sealed partial class MainWindow : Window
                 SaveSettings();
                 UpdateTray();
             }), "Keeps DriftX running and ready to receive after you close the window."));
+            var credits = new StackPanel { Spacing = 2, Padding = new Thickness(8, 12, 8, 24) };
+            var verRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 0 };
+            verRow.Children.Add(new TextBlock { Text = $"DriftX {Shell.Updates.Version ?? "dev"}", FontSize = 12, Foreground = Brush(D.Grey1), FontFamily = (FontFamily)Application.Current.Resources["DriftMono"], CharacterSpacing = 40 });
+            verRow.Children.Add(new TextBlock { Text = "  ·  ", FontSize = 12, Foreground = Brush(D.Grey2), FontFamily = (FontFamily)Application.Current.Resources["DriftText"] });
+            var logBtn = new Button { Style = Bare, Content = "Share log", FontSize = 12, Padding = new Thickness(4, 2, 4, 2), Foreground = Brush(D.Grey1), FontFamily = (FontFamily)Application.Current.Resources["DriftText"] };
+            logBtn.Click += (_, _) => Launch("explorer.exe", $"/select,\"{System.IO.Path.Combine(Shell.DataDir.Path, "core.log")}\"");
+            verRow.Children.Add(logBtn);
+            credits.Children.Add(verRow);
+            credits.Children.Add(new TextBlock { Text = "DriftX by IaemTary  ·  based on Drift by dan-el-7", FontSize = 12, Foreground = Brush(D.Grey2), FontFamily = (FontFamily)Application.Current.Resources["DriftText"] });
+            SheetBody.Children.Add(credits);
         }
     }
 
@@ -1587,6 +1675,75 @@ public sealed partial class MainWindow : Window
         _core.SetVisible(on);
         if (_route == Route.Settings) RenderSheet();
         if (_route == Route.Home) RenderFooter(false);
+    }
+
+    private void CycleVisibility()
+    {
+        if (!_everyone) { _s.AlwaysVisible = false; SaveSettings(); SetEveryone(true); }
+        else if (!_s.AlwaysVisible) { _s.AlwaysVisible = true; SaveSettings(); }
+        else { _s.AlwaysVisible = false; SaveSettings(); SetEveryone(false); }
+        RenderFooter(false);
+    }
+
+    private bool HasSpace(Transfer t)
+    {
+        try
+        {
+            var root = System.IO.Path.GetPathRoot(_s.Folder);
+            if (root == null) return true;
+            var drive = new DriveInfo(root);
+            return drive.AvailableFreeSpace > t.Size + 50_000_000L;
+        }
+        catch { return true; }
+    }
+
+    private static string CategoryForName(string name)
+    {
+        var ext = System.IO.Path.GetExtension(name).TrimStart('.').ToLowerInvariant();
+        return ext switch
+        {
+            "apk" or "apks" or "xapk" or "apkm" or "obb" or "aab" or "ipa" or "app" or "exe" or "msi" or "msix" or "msixbundle" or "appx" or "appxbundle" or "dmg" or "pkg" or "deb" or "rpm" => "Apps",
+            "zip" or "rar" or "7z" or "tar" or "gz" or "tgz" or "bz2" or "xz" or "zst" or "lz4" or "iso" or "cab" => "Compressed",
+            "mp4" or "mkv" or "webm" or "avi" or "mov" or "wmv" or "flv" or "m4v" or "3gp" or "3g2" or "ts" or "mts" or "m2ts" or "mpg" or "mpeg" or "ogv" or "rmvb" or "asf" or "vob" => "Videos",
+            "jpg" or "jpeg" or "png" or "gif" or "webp" or "bmp" or "heic" or "heif" or "tif" or "tiff" or "svg" or "raw" or "dng" or "cr2" or "nef" or "arw" or "orf" or "rw2" or "avif" or "jfif" => "Photos",
+            "mp3" or "m4a" or "aac" or "wav" or "flac" or "ogg" or "oga" or "opus" or "wma" or "amr" or "mid" or "midi" or "mka" or "aiff" or "ape" => "Audio",
+            "pdf" or "doc" or "docx" or "xls" or "xlsx" or "ppt" or "pptx" or "txt" or "md" or "csv" or "tsv" or "epub" or "mobi" or "rtf" or "odt" or "ods" or "odp" => "Documents",
+            _ => "Other",
+        };
+    }
+
+    private string CategorizeSaved(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return path;
+            var root = _s.Folder.TrimEnd('\\', '/');
+            var name = System.IO.Path.GetFileName(root);
+            if (!string.Equals(name, "DriftX", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(name, "Quick Share", StringComparison.OrdinalIgnoreCase))
+                return path;
+            var cat = CategoryForName(System.IO.Path.GetFileName(path));
+            var dir = System.IO.Path.Combine(root, cat);
+            Directory.CreateDirectory(dir);
+            var dest = System.IO.Path.Combine(dir, System.IO.Path.GetFileName(path));
+            if (File.Exists(dest))
+            {
+                switch (_s.CollisionMode)
+                {
+                    case "skip": File.Delete(path); return dest;
+                    case "overwrite": File.Delete(dest); break;
+                    default:
+                        var baseName = System.IO.Path.GetFileNameWithoutExtension(path);
+                        var ext = System.IO.Path.GetExtension(path);
+                        var i = 1;
+                        while (File.Exists(dest)) dest = System.IO.Path.Combine(dir, $"{baseName} ({i++}){ext}");
+                        break;
+                }
+            }
+            File.Move(path, dest, overwrite: true);
+            return dest;
+        }
+        catch { return path; }
     }
 
     private static string SettingsPath => System.IO.Path.Combine(Shell.DataDir.Path, "settings.json");

@@ -129,7 +129,7 @@
         </Grid>
 
         <!-- The dock of running transfers: 18px sides, 128px from the bottom (clear of the headline). -->
-        <StackPanel x:Name="Dock" Orientation="Horizontal" Spacing="6" VerticalAlignment="Bottom" Margin="18,0,18,128" />
+        <StackPanel x:Name="Dock" Orientation="Horizontal" Spacing="6" VerticalAlignment="Bottom" Margin="18,0,18,168" />
 
         <!-- Footer (prototype: 26px sides, 24px bottom, 3px gaps; h3 21/1.2, p 13/1.5, actions +12px, 37px pills). -->
         <StackPanel x:Name="Footer" VerticalAlignment="Bottom" Padding="26,0,26,24" Spacing="3">
@@ -138,9 +138,7 @@
                        TextTrimming="CharacterEllipsis" Foreground="{StaticResource DriftFg}" />
             <TextBlock x:Name="Subline" FontFamily="{StaticResource DriftText}" FontSize="13" LineHeight="19.5"
                        LineStackingStrategy="BlockLineHeight" TextTrimming="CharacterEllipsis" Foreground="{StaticResource DriftGrey1}" />
-            <ScrollViewer HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Hidden" VerticalScrollMode="Disabled" Margin="0,12,0,0" MinHeight="37">
-                <StackPanel x:Name="Actions" Orientation="Horizontal" Spacing="8" />
-            </ScrollViewer>
+            <StackPanel x:Name="Actions" Orientation="Vertical" Spacing="8" Margin="0,12,0,0" MinHeight="37" />
         </StackPanel>
 
         <!-- Files dragged over the window: a 2px ink outline (prototype .win.dragover). -->
