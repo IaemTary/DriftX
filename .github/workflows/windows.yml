@@ -19,24 +19,19 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - name: Install Python + Pillow for splash
-        run: |
-          python -m pip install --upgrade pip pillow
+        run: python -m pip install --upgrade pip pillow
         shell: pwsh
       - name: Install Velopack CLI
         run: dotnet tool install --global vpk
         shell: pwsh
-      - name: Release (Velopack installer + portable zip)
+      - name: Build, pack (and publish on tag)
         run: |
-          $env:PATH = "$env:USERPROFILE\.dotnet	ools;$env:PATH"
-          $ver = if ($env:GITHUB_REF -match '^refs/tags/v(.+)$') { $Matches[1] } else { "0.0.0-dev" }
-          pwsh installer/release.ps1 -Version $ver -Clean
-        shell: pwsh
-      - name: Publish to GitHub Release
-        if: startsWith(github.ref, 'refs/tags/')
-        run: |
-          $env:PATH = "$env:USERPROFILE\.dotnet	ools;$env:PATH"
-          $ver = $env:GITHUB_REF -replace '^refs/tags/v', ''
-          pwsh installer/release.ps1 -Version $ver -Publish
+          $env:PATH = "$env:USERPROFILE\.dotnet\tools;$env:PATH"
+          if ($env:GITHUB_REF -match '^refs/tags/v(.+)$') {
+            pwsh installer/release.ps1 -Version $Matches[1] -Clean -Publish
+          } else {
+            pwsh installer/release.ps1 -Version "0.0.0-dev" -Clean
+          }
         shell: pwsh
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
