@@ -200,7 +200,7 @@ public sealed partial class MainWindow : Window
         _scale = GetDpiForWindow(_hwnd) / 96.0;
         var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
         _largeH = Math.Min(960, Math.Max(520, area.Height / _scale - 64));
-        _largeW = Math.Min(Math.Min(700, area.Width / _scale - 24), Math.Max(380, Math.Round(_largeH * 0.70)));
+        _largeW = Math.Min(Math.Min(700, area.Width / _scale - 24), Math.Max(460, Math.Round(_largeH * 0.70)));
         if (AppWindow.Presenter is OverlappedPresenter p)
         {
             p.IsResizable = false;
@@ -218,8 +218,8 @@ public sealed partial class MainWindow : Window
     {
         if (_hwnd == 0) _hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         _scale = GetDpiForWindow(_hwnd) / 96.0;
-        double w = _isLarge ? _largeW : 380;
-        double h = _isLarge ? _largeH : 520;
+        double w = _isLarge ? _largeW : 460;
+        double h = _isLarge ? _largeH : 600;
         var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
         int pw = (int)(w * _scale), ph = (int)(h * _scale);
         AppWindow.ResizeClient(new SizeInt32(pw, ph));
@@ -472,7 +472,7 @@ public sealed partial class MainWindow : Window
         Credits.Visibility = isSettings ? Visibility.Visible : Visibility.Collapsed;
         Credits.Text = "DriftX by IaemTary  ·  based on Drift by dan-el-7";
         Actions.Visibility = Visibility.Visible;
-        Sheet.Margin = new Thickness(0, 48, 0, isSettings ? 118 : (route == Route.Activity ? 56 : 44));
+        Sheet.Margin = new Thickness(0, 48, 0, isSettings ? 68 : (route == Route.Activity ? 56 : 44));
         if (sheet) { _sheetSig = ""; RenderSheet(); }
         RenderFooter(fresh: true);
         RenderDock();
@@ -623,7 +623,7 @@ public sealed partial class MainWindow : Window
             {
                 for (var i2 = 0; i2 < acts.Count; i2 += 3)
                 {
-                    var grid = new Grid { ColumnSpacing = 8, HorizontalAlignment = HorizontalAlignment.Left };
+                    var grid = new Grid { ColumnSpacing = 8, HorizontalAlignment = _isLarge ? HorizontalAlignment.Left : HorizontalAlignment.Stretch };
                     for (var k = 0; k < 3; k++)
                         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = _isLarge ? new GridLength(152) : new GridLength(1, GridUnitType.Star) });
                     for (var k = 0; k < 3 && i2 + k < acts.Count; k++)
@@ -799,7 +799,7 @@ public sealed partial class MainWindow : Window
         var b = new Button
         {
             Content = text,
-            Style = Bare,
+            Style = (Style)Application.Current.Resources["LinkBare"],
             FontFamily = (FontFamily)Application.Current.Resources["DriftText"],
             FontSize = 15,
             FontWeight = Microsoft.UI.Text.FontWeights.Medium,
@@ -1349,33 +1349,53 @@ public sealed partial class MainWindow : Window
             presetRow.Children.Add(Pill("DriftX", _s.Folder.EndsWith("DriftX"), () => SetPreset("DriftX"), small: true));
             presetRow.Children.Add(Pill("Download", _s.Folder.EndsWith("Downloads"), () => SetPreset("Download"), small: true));
             presetRow.Children.Add(Pill("Quick Share", _s.Folder.EndsWith("Quick Share"), () => SetPreset("Quick Share"), small: true));
-            var customBtn = Pill(_s.CustomFolders.Count >= MaxCustom ? "Custom Locations (max)" : "Custom Locations", false, () => _ = PickFolder(), small: true);
+            var customBtn = Pill("Custom Locations", false, () => _ = PickFolder(), small: true);
             customBtn.IsEnabled = _s.CustomFolders.Count < MaxCustom;
             if (!customBtn.IsEnabled) customBtn.Opacity = 0.4;
-            if (_isLarge)
-            {
-                presetRow.Children.Add(customBtn);
-                saveStack.Children.Add(presetRow);
-            }
-            else
-            {
-                saveStack.Children.Add(presetRow);
-                var customRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-                customRow.Children.Add(customBtn);
-                saveStack.Children.Add(customRow);
-            }
+            presetRow.Children.Add(customBtn);
+            saveStack.Children.Add(presetRow);
             if (_s.CustomFolders.Count > 0)
             {
                 var cfRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
                 foreach (var cf in _s.CustomFolders.ToList())
                 {
-                    var item = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
                     var path = cf;
-                    item.Children.Add(Pill(ShortName(cf), _s.Folder == cf, () => { _s.Folder = cf; SaveSettings(); _core.Configure(_s.Name, _s.Folder); RenderSheet(); }, small: true));
-                    var rm = new Button { Style = Bare, Content = "×", FontSize = 13, Padding = new Thickness(4, 0, 4, 0), Foreground = Brush(D.Grey1), FontFamily = (FontFamily)Application.Current.Resources["DriftText"], VerticalAlignment = VerticalAlignment.Center };
+                    var selected = _s.Folder == cf;
+                    var pill = new Border
+                    {
+                        CornerRadius = new CornerRadius(17),
+                        Height = 34,
+                        BorderThickness = new Thickness(1),
+                        BorderBrush = Brush(D.Grey2),
+                        Background = selected ? Brush(D.Fg) : Brush(Microsoft.UI.Colors.Transparent),
+                        Padding = new Thickness(12, 0, 4, 0),
+                    };
+                    var inner = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+                    var nameBtn = new Button
+                    {
+                        Style = Bare,
+                        Content = new TextBlock { Text = ShortName(cf), FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.Medium, Foreground = selected ? Brush(D.Bg) : Brush(D.Fg), FontFamily = (FontFamily)Application.Current.Resources["DriftText"] },
+                        Padding = new Thickness(0),
+                        BorderThickness = new Thickness(0),
+                        Background = Brush(Microsoft.UI.Colors.Transparent),
+                        VerticalAlignment = VerticalAlignment.Center,
+                    };
+                    nameBtn.Click += (_, _) => { _s.Folder = cf; SaveSettings(); _core.Configure(_s.Name, _s.Folder); RenderSheet(); };
+                    var rm = new Button
+                    {
+                        Style = Bare,
+                        Content = "×",
+                        FontSize = 14,
+                        Padding = new Thickness(4, 0, 4, 0),
+                        Foreground = selected ? Brush(D.Bg) : Brush(D.Grey1),
+                        FontFamily = (FontFamily)Application.Current.Resources["DriftText"],
+                        VerticalAlignment = VerticalAlignment.Center,
+                    };
                     rm.Click += (_, _) => { _s.CustomFolders.Remove(path); if (_s.Folder == path) { var up = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); _s.Folder = System.IO.Path.Combine(up, "DriftX"); _core.Configure(_s.Name, _s.Folder); } SaveSettings(); RenderSheet(); };
-                    item.Children.Add(rm);
-                    cfRow.Children.Add(item);
+                    inner.Children.Add(nameBtn);
+                    inner.Children.Add(rm);
+                    pill.Child = inner;
+                    cfRow.Children.Add(pill);
                 }
                 saveStack.Children.Add(cfRow);
             }

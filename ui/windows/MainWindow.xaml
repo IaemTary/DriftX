@@ -86,13 +86,13 @@
         </Border>
 
         <!-- Notice card (prototype .notice): a lasting problem, until dismissed. -->
-        <Grid x:Name="NoticeCard" VerticalAlignment="Top" Margin="18,52,18,0" Padding="12,11,6,11" ColumnSpacing="11"
+        <Grid x:Name="NoticeCard" VerticalAlignment="Top" Margin="18,52,18,0" Padding="12,11,4,11" ColumnSpacing="11"
               CornerRadius="14" BorderThickness="1" BorderBrush="{StaticResource DriftGrey2}" Background="{StaticResource DriftBg}"
               Visibility="Collapsed">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="22" />
                 <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="34" />
+                <ColumnDefinition Width="40" />
             </Grid.ColumnDefinitions>
             <Canvas Width="22" Height="22" VerticalAlignment="Center">
                 <!-- the ring draws on from the top (dash offset), the stem follows, the dot drops in -->
@@ -117,8 +117,8 @@
                                Foreground="{StaticResource DriftFg}" TextDecorations="Underline" />
                 </Button>
             </StackPanel>
-            <Button Grid.Column="2" Style="{StaticResource WinGlyph}" Content="&#x00D7;" Click="OnNoticeDismiss"
-                    AutomationProperties.Name="Dismiss" VerticalAlignment="Center" />
+            <Button Grid.Column="2" Style="{StaticResource NoticeGlyph}" Content="&#x00D7;" Click="OnNoticeDismiss"
+                    AutomationProperties.Name="Dismiss" VerticalAlignment="Center" Margin="0,0,8,0" />
         </Grid>
 
         <!-- The dock of running transfers: 18px sides, 128px from the bottom (clear of the headline). -->
@@ -132,7 +132,7 @@
             <TextBlock x:Name="Subline" FontFamily="{StaticResource DriftText}" FontSize="13" LineHeight="19.5"
                        LineStackingStrategy="BlockLineHeight" TextTrimming="CharacterEllipsis" Foreground="{StaticResource DriftGrey1}" />
             <TextBlock x:Name="Credits" Text="DriftX by IaemTary  ·  based on Drift by dan-el-7"
-                       FontFamily="{StaticResource DriftText}" FontSize="12" Foreground="{StaticResource DriftGrey2}"
+                       FontFamily="{StaticResource DriftText}" FontSize="12" Foreground="{StaticResource DriftGrey1}"
                        Visibility="Collapsed" />
             <StackPanel x:Name="Actions" Orientation="Vertical" Spacing="8" Margin="0,12,0,0" MinHeight="37" />
         </StackPanel>
