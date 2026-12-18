@@ -14,6 +14,7 @@ $repo = "https://github.com/IaemTary/DriftX"
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot
 Set-Location $root
+if ($Version -match '^\d+\.\d+$') { $Version = "$Version.0" }
 
 # Keep this machine's paths (user name, folders) out of the binaries: Rust embeds source paths for
 # panic messages, .NET the PDB path. (Encoded flags: one per -separated item, spaces are fine.)
