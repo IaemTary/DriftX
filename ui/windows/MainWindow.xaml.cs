@@ -199,8 +199,8 @@ public sealed partial class MainWindow : Window
         _hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         _scale = GetDpiForWindow(_hwnd) / 96.0;
         var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
-        _largeW = Math.Min(720, Math.Max(380, area.Width / _scale - 24));
-        _largeH = Math.Min(1000, Math.Max(520, area.Height / _scale - 64));
+        _largeH = Math.Min(960, Math.Max(520, area.Height / _scale - 64));
+        _largeW = Math.Min(Math.Min(700, area.Width / _scale - 24), Math.Max(380, Math.Round(_largeH * 0.70)));
         if (AppWindow.Presenter is OverlappedPresenter p)
         {
             p.IsResizable = false;
@@ -611,7 +611,7 @@ public sealed partial class MainWindow : Window
         }
         Headline.Text = h;
         Subline.Text = p;
-        var actSig = string.Join("|", acts.Select(b => b.Content as string)) + _route;
+        var actSig = string.Join("|", acts.Select(b => b.Content as string)) + _route + (_isLarge ? "L" : "S");
         if (fresh || actSig != _actSig)
         {
             _actSig = actSig;
@@ -620,13 +620,14 @@ public sealed partial class MainWindow : Window
             Actions.Children.Clear();
             if (_route is Route.Home or Route.Devices)
             {
-                for (var i = 0; i < acts.Count; i += 3)
+                for (var i2 = 0; i2 < acts.Count; i2 += 3)
                 {
-                    var grid = new Grid { ColumnSpacing = 8 };
-                    for (var k = 0; k < 3; k++) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                    for (var k = 0; k < 3 && i + k < acts.Count; k++)
+                    var grid = new Grid { ColumnSpacing = 8, HorizontalAlignment = HorizontalAlignment.Left };
+                    for (var k = 0; k < 3; k++)
+                        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = _isLarge ? new GridLength(152) : new GridLength(1, GridUnitType.Star) });
+                    for (var k = 0; k < 3 && i2 + k < acts.Count; k++)
                     {
-                        var b = acts[i + k];
+                        var b = acts[i2 + k];
                         b.HorizontalAlignment = HorizontalAlignment.Stretch;
                         b.HorizontalContentAlignment = HorizontalAlignment.Center;
                         Grid.SetColumn(b, k);
@@ -637,10 +638,10 @@ public sealed partial class MainWindow : Window
             }
             else
             {
-                for (var i = 0; i < acts.Count; i += 3)
+                for (var i2 = 0; i2 < acts.Count; i2 += 3)
                 {
                     var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-                    for (var j = i; j < Math.Min(i + 3, acts.Count); j++) row.Children.Add(acts[j]);
+                    for (var j2 = i2; j2 < Math.Min(i2 + 3, acts.Count); j2++) row.Children.Add(acts[j2]);
                     Actions.Children.Add(row);
                 }
             }
@@ -1351,8 +1352,18 @@ public sealed partial class MainWindow : Window
             var customBtn = Pill(_s.CustomFolders.Count >= MaxCustom ? "Custom Locations (max)" : "Custom Locations", false, () => _ = PickFolder(), small: true);
             customBtn.IsEnabled = _s.CustomFolders.Count < MaxCustom;
             if (!customBtn.IsEnabled) customBtn.Opacity = 0.4;
-            presetRow.Children.Add(customBtn);
-            saveStack.Children.Add(presetRow);
+            if (_isLarge)
+            {
+                presetRow.Children.Add(customBtn);
+                saveStack.Children.Add(presetRow);
+            }
+            else
+            {
+                saveStack.Children.Add(presetRow);
+                var customRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+                customRow.Children.Add(customBtn);
+                saveStack.Children.Add(customRow);
+            }
             if (_s.CustomFolders.Count > 0)
             {
                 var cfRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
@@ -1382,7 +1393,7 @@ public sealed partial class MainWindow : Window
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(trusted, "Trusted devices");
             trusted.Click += (_, _) => { _settingsPage = "trusted"; RenderSheet(); };
             SheetBody.Children.Add(Setting("Trusted devices", trusted, null));
-            SheetBody.Children.Add(Setting("Updates", Pill("Check for updates", false, () => _ = ManualCheckUpdates(), small: true), $"DriftX {Shell.Updates.Version ?? "dev"} · works with Quick Share"));
+            SheetBody.Children.Add(Setting("Updates", Pill("Check for updates", false, () => _ = ManualCheckUpdates(), small: true), null));
             SheetBody.Children.Add(Setting("Open at sign-in", Toggle("Open at sign-in", _s.OpenAtSignIn, v => { _s.OpenAtSignIn = v; SaveSettings(); SetOpenAtSignIn(v); }), "Starts DriftX when you sign in to Windows."));
             Button? reset = null;
             reset = Pill(_btResetting ? "Restarting…" : "Restart Bluetooth", false, () => _ = ResetBluetooth(reset!));
@@ -2201,6 +2212,8 @@ public sealed partial class MainWindow : Window
         _isLarge = !_isLarge;
         ApplyPresetSize();
         if (MaxButton != null) MaxButton.Content = _isLarge ? "\u2750" : "\u25A1";
+        RenderFooter(false);
+        if (_route == Route.Settings) { _sheetSig = ""; RenderSheet(); }
     }
 
     private void OnClose(object sender, RoutedEventArgs e)

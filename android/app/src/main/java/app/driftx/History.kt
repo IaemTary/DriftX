@@ -1,6 +1,7 @@
 package app.driftx
 
 import android.content.Context
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.mutableStateListOf
@@ -46,6 +47,7 @@ class HistoryItem(
     val okCount: Int,
     val files: List<HistoryFile>,
     val dir: String? = null,
+    val share: Long = 0,
 )
 
 object History {
@@ -70,14 +72,14 @@ object History {
             val res = t.results()
             var savedIdx = 0
             val files = t.files.mapIndexed { i, f ->
-                val r = res[i]
+                val r = res.getOrElse(i) { FileResult.NOT_SENT }
                 var path: String? = null
                 var uri: String? = null
                 if (t.incoming && r == FileResult.OK) {
                     val p = t.savedPaths.getOrNull(savedIdx)
                     val u = t.savedUris.getOrNull(savedIdx)
                     if (!p.isNullOrBlank()) path = p
-                    if (u != null && u != android.net.Uri.EMPTY) uri = u.toString()
+                    if (u != null && u != Uri.EMPTY) uri = u.toString()
                     savedIdx++
                 }
                 HistoryFile(f.name, f.size, r, path, uri)
@@ -85,9 +87,36 @@ object History {
             val dir = files.firstOrNull { it.result == FileResult.OK && !it.path.isNullOrBlank() }?.path?.let { File(it).parent }
             items += HistoryItem(
                 System.currentTimeMillis(), t.incoming, t.peer, t.title, t.state.name,
-                t.total, files.size, res.count { it == FileResult.OK }, files.take(300), dir,
+                t.total, files.size, res.count { it == FileResult.OK }, files.take(300), dir, t.share,
             )
             while (items.size > 200) items.removeAt(0)
+            save()
+        }
+    }
+
+    fun updateSaved(t: Transfer) {
+        main.post {
+            val idx = items.indexOfFirst { it.share == t.share }
+            if (idx < 0) return@post
+            val item = items[idx]
+            val res = t.results()
+            var savedIdx = 0
+            val files = t.files.mapIndexed { i, f ->
+                val r = res.getOrElse(i) { FileResult.NOT_SENT }
+                var path: String? = null
+                var uri: String? = null
+                if (t.incoming && r == FileResult.OK) {
+                    val p = t.savedPaths.getOrNull(savedIdx)
+                    val u = t.savedUris.getOrNull(savedIdx)
+                    if (!p.isNullOrBlank()) path = p
+                    if (u != null && u != Uri.EMPTY) uri = u.toString()
+                    savedIdx++
+                }
+                val old = item.files.getOrNull(i)
+                HistoryFile(f.name, f.size, r, path ?: old?.path, uri ?: old?.uri)
+            }
+            val dir = files.firstOrNull { it.result == FileResult.OK && !it.path.isNullOrBlank() }?.path?.let { File(it).parent } ?: item.dir
+            items[idx] = item.copy(files = files.take(300), dir = dir, okCount = res.count { it == FileResult.OK })
             save()
         }
     }
@@ -120,7 +149,7 @@ object History {
         return JSONObject()
             .put("time", h.time).put("in", h.incoming).put("peer", h.peer).put("title", h.title)
             .put("state", h.state).put("total", h.total).put("count", h.count).put("ok", h.okCount)
-            .put("files", files).put("dir", h.dir ?: JSONObject.NULL)
+            .put("files", files).put("dir", h.dir ?: JSONObject.NULL).put("share", h.share)
     }
 
     private fun fromJson(o: JSONObject): HistoryItem {
@@ -134,7 +163,7 @@ object History {
         val dir = if (o.has("dir") && !o.isNull("dir")) o.optString("dir") else null
         return HistoryItem(
             o.getLong("time"), o.getBoolean("in"), o.optString("peer"), o.optString("title"), o.optString("state"),
-            o.optLong("total"), o.optInt("count", files.size), o.optInt("ok"), files, dir,
+            o.optLong("total"), o.optInt("count", files.size), o.optInt("ok"), files, dir, o.optLong("share", 0),
         )
     }
 }

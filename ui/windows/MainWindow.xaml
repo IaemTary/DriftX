@@ -86,13 +86,13 @@
         </Border>
 
         <!-- Notice card (prototype .notice): a lasting problem, until dismissed. -->
-        <Grid x:Name="NoticeCard" VerticalAlignment="Top" Margin="18,52,18,0" Padding="12,11,10,11" ColumnSpacing="11"
+        <Grid x:Name="NoticeCard" VerticalAlignment="Top" Margin="18,52,18,0" Padding="12,11,6,11" ColumnSpacing="11"
               CornerRadius="14" BorderThickness="1" BorderBrush="{StaticResource DriftGrey2}" Background="{StaticResource DriftBg}"
               Visibility="Collapsed">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="22" />
                 <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="22" />
+                <ColumnDefinition Width="34" />
             </Grid.ColumnDefinitions>
             <Canvas Width="22" Height="22" VerticalAlignment="Center">
                 <!-- the ring draws on from the top (dash offset), the stem follows, the dot drops in -->

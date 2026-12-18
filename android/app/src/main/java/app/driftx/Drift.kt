@@ -782,15 +782,22 @@ object Drift {
             File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "DriftX"),
             File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Quick Share"),
         ).distinctBy { it.absolutePath }
+        fun walk(dir: File, depth: Int): File? {
+            if (depth < 0 || !dir.isDirectory) return null
+            val files = dir.listFiles() ?: return null
+            for (f in files) if (f.isFile && f.name == base) return f
+            if (depth == 0) return null
+            for (f in files) if (f.isDirectory) walk(f, depth - 1)?.let { return it }
+            return null
+        }
         for (root in roots) {
-            val direct = File(root, rel)
-            if (direct.isFile) return direct.absolutePath
+            if (rel.isNotEmpty()) {
+                val direct = File(root, rel)
+                if (direct.isFile) return direct.absolutePath
+            }
             val direct2 = File(root, base)
             if (direct2.isFile) return direct2.absolutePath
-            for (cat in listOf("Apps", "Compressed", "Videos", "Photos", "Audio", "Documents", "Other", "Folders")) {
-                val f = File(File(root, cat), base)
-                if (f.isFile) return f.absolutePath
-            }
+            walk(root, 3)?.let { return it.absolutePath }
         }
         return null
     }
@@ -1066,11 +1073,13 @@ object Drift {
                         if (doc != null) {
                             t?.savedUris?.add(doc)
                             t?.savedPaths?.add("")
+                            t?.let { History.updateSaved(it) }
                         } else {
                             MediaScannerConnection.scanFile(app, arrayOf(path), null) { _, uri ->
                                 if (t != null) main.post {
                                     t.savedUris += (uri ?: Uri.EMPTY)
                                     t.savedPaths += path
+                                    History.updateSaved(t)
                                 }
                             }
                         }
@@ -1085,6 +1094,7 @@ object Drift {
                         if (t != null) {
                             t.savedUris += (uri ?: Uri.EMPTY)
                             t.savedPaths += (finalPath ?: path)
+                            History.updateSaved(t)
                         }
                         savingFiles--
                         VisibleService.transferChanged()

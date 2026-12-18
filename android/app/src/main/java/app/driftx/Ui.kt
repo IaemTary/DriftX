@@ -1681,8 +1681,9 @@ private fun fileUriFor(ctx: Context, path: String): Uri? = runCatching {
 }.getOrNull()
 
 private fun resolveHistoryUri(ctx: Context, f: HistoryFile): Uri? {
-    f.uri?.let { u -> runCatching { Uri.parse(u) }.getOrNull()?.let { return it } }
-    f.path?.let { p -> fileUriFor(ctx, p)?.let { return it } }
+    val raw = f.uri?.takeIf { it.isNotBlank() }
+    if (raw != null) runCatching { Uri.parse(raw) }.getOrNull()?.let { return it }
+    f.path?.takeIf { it.isNotBlank() }?.let { p -> fileUriFor(ctx, p)?.let { return it } }
     Drift.findSavedFile(f.name)?.let { p -> fileUriFor(ctx, p)?.let { return it } }
     return null
 }
@@ -1696,10 +1697,19 @@ private fun openSavedUri(ctx: Context, uri: Uri, name: String) {
             ?: ctx.contentResolver.getType(uri)
             ?: "*/*"
     }
-    val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime)
-        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-    val launch = if (ext == "apk") intent else Intent.createChooser(intent, "Open $name").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    runCatching { ctx.startActivity(launch) }.onFailure {
+    val target = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    if (ext == "apk") {
+        val direct = Intent(target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { ctx.startActivity(direct) }.onFailure {
+            Drift.notice = Notice("Can't open $name", it.message)
+        }
+        return
+    }
+    val chooser = Intent.createChooser(target, "Open $name")
+    chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+    chooser.clipData = ClipData.newRawUri("", uri)
+    runCatching { ctx.startActivity(chooser) }.onFailure {
         Drift.notice = Notice("Can't open $name", it.message)
     }
 }
