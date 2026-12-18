@@ -341,8 +341,9 @@ object Drift {
                 !categorize -> if (cleanRel.isNotEmpty()) File(destRoot, cleanRel).apply { mkdirs() } else destRoot
                 // Loose file (Files/Media/Apps picker): sort by extension into Apps/Compressed/Videos/...
                 cleanRel.isEmpty() -> File(destRoot, categoryForName(f.name)).apply { mkdirs() }
-                // Sent inside a folder: keep the sender's folder intact instead of splitting it by type
-                else -> File(destRoot, cleanRel).apply { mkdirs() }
+                // Sent inside a folder: put it under Folders/ (avoid Folders/Folders if already named that)
+                cleanRel == "Folders" || cleanRel.startsWith("Folders/") -> File(destRoot, cleanRel).apply { mkdirs() }
+                else -> File(destRoot, "Folders/$cleanRel").apply { mkdirs() }
             }
             val candidate = File(destParent, f.name)
             val dest = if (f.canonicalPath == candidate.canonicalPath) f else uniqueFile(destParent, f.name)
