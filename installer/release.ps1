@@ -45,7 +45,7 @@ if ($Publish) {
     if ($LASTEXITCODE) { Write-Warning "no previous release to build a delta from" }
 }
 Write-Host "pack: installer + portable"
-vpk pack --packId DriftX --packVersion $Version --packDir $pub --mainExe Drift.exe `
+vpk pack --packId DriftX --packVersion $Version --packDir $pub --mainExe DriftX.exe `
     --packTitle DriftX --packAuthors DriftX `
     --icon ui\windows\Assets\Drift.ico `
     --splashImage installer\splash.gif --splashProgressColor "#FFFFFF" `

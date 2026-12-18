@@ -31,7 +31,7 @@ public partial class App : Application
         // One Drift at a time (two would fight over Bluetooth): a second launch asks the running
         // one to show its window, then leaves. The mock (design) build has its own name.
         var argv0 = Environment.GetCommandLineArgs();
-        var key = argv0.Contains("--mock") ? "Drift.Mock" : "Drift";
+        var key = argv0.Contains("--mock") ? "DriftX.Mock" : "DriftX";
         _single = new System.Threading.Mutex(true, $"Local\\{key}.Single", out var first);
         var show = new EventWaitHandle(false, EventResetMode.AutoReset, $"Local\\{key}.Show");
         if (!first)
@@ -41,7 +41,7 @@ public partial class App : Application
             return;
         }
         var dq = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
-        new Thread(() => { while (show.WaitOne()) dq.TryEnqueue(() => _window?.Summon()); }) { IsBackground = true, Name = "drift-single" }.Start();
+        new Thread(() => { while (show.WaitOne()) dq.TryEnqueue(() => _window?.Summon()); }) { IsBackground = true, Name = "driftx-single" }.Start();
 
         var dark = RequestedTheme == ApplicationTheme.Dark;
         Design.Design.Load(dark);
@@ -52,7 +52,7 @@ public partial class App : Application
         ICore? core = argv.Contains("--mock") ? new MockCore() : NativeCore.TryCreate();
         if (core == null)
         {
-            MessageBoxW(IntPtr.Zero, "Drift's core (drift_ffi.dll) is missing or couldn't load.\n\nReinstall Drift from github.com/dan-el-7/drift.", "Drift", 0x10);
+            MessageBoxW(IntPtr.Zero, "DriftX's core (drift_ffi.dll) is missing or couldn't load.\n\nReinstall DriftX from github.com/IaemTary/DriftX.", "DriftX", 0x10);
             Exit();
             return;
         }

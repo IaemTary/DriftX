@@ -75,7 +75,7 @@ public sealed class Tray : IDisposable
     {
         cbSize = (uint)Marshal.SizeOf<NOTIFYICONDATAW>(),
         hWnd = _hwnd, uID = 1, uFlags = flags, uCallbackMessage = WM_TRAY, hIcon = _icon,
-        szTip = "Drift", szInfo = "", szInfoTitle = "", uVersion = 4,
+        szTip = "DriftX", szInfo = "", szInfoTitle = "", uVersion = 4,
     };
 
     private void Add()
@@ -112,9 +112,9 @@ public sealed class Tray : IDisposable
     private void Menu()
     {
         var m = CreatePopupMenu();
-        AppendMenuW(m, MF_STRING, 1, "Open Drift");
+        AppendMenuW(m, MF_STRING, 1, "Open DriftX");
         AppendMenuW(m, MF_SEPARATOR, 0, null);
-        AppendMenuW(m, MF_STRING, 2, "Quit Drift");
+        AppendMenuW(m, MF_STRING, 2, "Quit DriftX");
         GetCursorPos(out var p);
         SetForegroundWindow(_hwnd); // so the menu closes when you click elsewhere
         var cmd = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_BOTTOMALIGN, p.X, p.Y, 0, _hwnd, 0);

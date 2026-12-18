@@ -14,7 +14,7 @@ public static class Cleanup
         try
         {
             using var run = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", writable: true);
-            run?.DeleteValue("Drift", throwOnMissingValue: false);
+            run?.DeleteValue("DriftX", throwOnMissingValue: false);
         }
         catch { }
         try

@@ -8,7 +8,7 @@ namespace Drift.Shell;
 /// A dev build (not installed by Setup) never checks.
 public static class Updates
 {
-    private const string Repo = "https://github.com/dan-el-7/drift";
+    private const string Repo = "https://github.com/IaemTary/DriftX";
     private static UpdateManager? _mgr;
     private static UpdateInfo? _found;
 

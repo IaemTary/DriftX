@@ -31,7 +31,7 @@ public sealed class Notices : IDisposable
         try
         {
             var n = b.BuildNotification();
-            n.Tag = tag; n.Group = "drift";
+            n.Tag = tag; n.Group = "driftx";
             AppNotificationManager.Default.Show(n);
         }
         catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"Drift: notification failed: {ex.Message}"); }
@@ -69,7 +69,7 @@ public sealed class Notices : IDisposable
     public async void Remove(ulong share)
     {
         if (!_ok) return;
-        try { await AppNotificationManager.Default.RemoveByTagAndGroupAsync($"in-{share}", "drift"); } catch { }
+        try { await AppNotificationManager.Default.RemoveByTagAndGroupAsync($"in-{share}", "driftx"); } catch { }
     }
 
     public void Dispose()

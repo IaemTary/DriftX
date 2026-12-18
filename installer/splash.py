@@ -51,7 +51,7 @@ def frame(t, fonts):
     img.paste(INK, mask=goo)
     d = ImageDraw.Draw(img)
     mark, caption = fonts
-    d.text((22, 22), "drift", font=mark, fill=INK)
+    d.text((22, 22), "DRIFT X", font=mark, fill=INK)
     d.text((22, H - 44), "Installing", font=caption, fill=G1)
     return img
 

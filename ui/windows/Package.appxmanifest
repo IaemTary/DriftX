@@ -10,11 +10,11 @@
   IgnorableNamespaces="uap uap5 rescap desktop com">
 
   <!-- Publisher must match the signing certificate's subject. -->
-  <Identity Name="Drift" Publisher="CN=Drift Dev" Version="0.1.0.0" ProcessorArchitecture="x64" />
+  <Identity Name="DriftX" Publisher="CN=Drift Dev" Version="0.1.0.0" ProcessorArchitecture="x64" />
 
   <Properties>
-    <DisplayName>Drift</DisplayName>
-    <PublisherDisplayName>Drift</PublisherDisplayName>
+    <DisplayName>DriftX</DisplayName>
+    <PublisherDisplayName>DriftX</PublisherDisplayName>
     <Logo>Assets\Tiles\StoreLogo.png</Logo>
   </Properties>
 
@@ -28,7 +28,7 @@
 
   <Applications>
     <Application Id="App" Executable="$targetnametoken$.exe" EntryPoint="$targetentrypoint$">
-      <uap:VisualElements DisplayName="Drift" Description="Quick Share for Windows, over a direct link"
+      <uap:VisualElements DisplayName="DriftX" Description="DriftX — Quick Share for Windows, over a direct link"
                           BackgroundColor="transparent"
                           Square150x150Logo="Assets\Tiles\Square150x150Logo.png"
                           Square44x44Logo="Assets\Tiles\Square44x44Logo.png">
@@ -37,7 +37,7 @@
       <Extensions>
         <!-- Settings > Open at sign-in (off until you turn it on); starts in the tray. -->
         <uap5:Extension Category="windows.startupTask">
-          <uap5:StartupTask TaskId="DriftAtSignIn" Enabled="false" DisplayName="Drift" />
+          <uap5:StartupTask TaskId="DriftXAtSignIn" Enabled="false" DisplayName="DriftX" />
         </uap5:Extension>
         <!-- Notification buttons (Accept / Decline / Open) come back through this COM server. -->
         <desktop:Extension Category="windows.toastNotificationActivation">
@@ -45,7 +45,7 @@
         </desktop:Extension>
         <com:Extension Category="windows.comServer">
           <com:ComServer>
-            <com:ExeServer Executable="Drift.exe" DisplayName="Drift" Arguments="----AppNotificationActivated:">
+            <com:ExeServer Executable="DriftX.exe" DisplayName="DriftX" Arguments="----AppNotificationActivated:">
               <com:Class Id="6F1D3C3E-6E7B-4C1A-9C1B-0D5E2B7A9F41" />
             </com:ExeServer>
           </com:ComServer>

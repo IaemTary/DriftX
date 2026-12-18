@@ -122,6 +122,9 @@ public sealed partial class MainWindow : Window
             _ = PasteToSend();
         };
         Root.KeyboardAccelerators.Add(paste);
+        var full = new KeyboardAccelerator { Key = VirtualKey.F11 };
+        full.Invoked += (_, e) => { e.Handled = true; ToggleFullScreen(); };
+        Root.KeyboardAccelerators.Add(full);
         if (core is MockCore mock)
         {
             // Dev: Ctrl+1 a phone sends a photo, Ctrl+2 an album.
@@ -130,7 +133,7 @@ public sealed partial class MainWindow : Window
             Root.KeyboardAccelerators.Add(Accel(VirtualKey.Number4, VirtualKeyModifiers.Control, () => mock.SimulateIncoming(3)));
             Root.KeyboardAccelerators.Add(Accel(VirtualKey.Number5, VirtualKeyModifiers.Control, () => mock.SimulateDrift()));
             // Ctrl+3: the notice card, as when Google's Quick Share is running
-            Root.KeyboardAccelerators.Add(Accel(VirtualKey.Number3, VirtualKeyModifiers.Control, () => ShowNotice("Quit Google Quick Share", "Phones may reach it instead of Drift.", action: ("Quit it", QuitGoogleQuickShare))));
+            Root.KeyboardAccelerators.Add(Accel(VirtualKey.Number3, VirtualKeyModifiers.Control, () => ShowNotice("Quit Google Quick Share", "Phones may reach it instead of DriftX.", action: ("Quit it", QuitGoogleQuickShare))));
         }
 
         _core.Event += e => _dq.TryEnqueue(() => OnCore(e));
@@ -153,7 +156,7 @@ public sealed partial class MainWindow : Window
         SyncFrameLoop();
         if (Environment.GetCommandLineArgs().Contains("--demo")) _ = Demo();
         // Dev: `--notice` shows the notice card 1 s after start (for frame captures).
-        if (Environment.GetCommandLineArgs().Contains("--notice")) Once(1000, () => ShowNotice("Quit Google Quick Share", "Phones may reach it instead of Drift.", action: ("Quit it", QuitGoogleQuickShare)));
+        if (Environment.GetCommandLineArgs().Contains("--notice")) Once(1000, () => ShowNotice("Quit Google Quick Share", "Phones may reach it instead of DriftX.", action: ("Quit it", QuitGoogleQuickShare)));
         // Dev: `--link` makes the mock phone send a link 1 s after start.
         if (Environment.GetCommandLineArgs().Contains("--link") && _core is MockCore lm) Once(1000, () => lm.SimulateIncoming(3));
         // Dev: `--drift` has a mock Drift device send at 1 s and again at 9 s (trust flow).
@@ -180,28 +183,56 @@ public sealed partial class MainWindow : Window
         var size = new SizeInt32((int)(D.WindowWidth * scale), (int)(D.WindowHeight * scale));
         if (AppWindow.Presenter is OverlappedPresenter p)
         {
-            p.IsResizable = false;
-            p.IsMaximizable = false;
+            p.IsResizable = true;
+            p.IsMaximizable = true;
+            p.IsMinimizable = true;
             p.SetBorderAndTitleBar(true, false);
         }
-        // After the title bar is gone: the content area is exactly 380×520
-        // (Resize would include the invisible borders, and resizing first would leave the old title bar's height).
         AppWindow.ResizeClient(size);
-        // Windows can still hand the hidden caption's height to the content; correct from the
-        // laid-out size so the design's 380×520 is exact.
+        var corrected = false;
         Root.SizeChanged += (_, e) =>
         {
+            if (corrected) return;
+            corrected = true;
             var dw = D.WindowWidth - e.NewSize.Width;
             var dh = D.WindowHeight - e.NewSize.Height;
             if (Math.Abs(dw) < 0.5 && Math.Abs(dh) < 0.5) return;
-            // Resize the outer window by the measured difference (ResizeClient keeps re-adding the
-            // removed caption's height, so it can't converge here).
             var cur = AppWindow.Size;
             AppWindow.Resize(new SizeInt32((int)Math.Round(cur.Width + dw * scale), (int)Math.Round(cur.Height + dh * scale)));
         };
         var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
         AppWindow.Move(new PointInt32(area.X + (area.Width - size.Width) / 2, area.Y + (area.Height - size.Height) / 2));
-        AppWindow.Title = "Drift";
+        AppWindow.Title = "DriftX";
+        UpdateMaxGlyph();
+    }
+
+    private void ToggleFullScreen()
+    {
+        if (AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen)
+        {
+            AppWindow.SetPresenter(AppWindowPresenterKind.Default);
+            if (AppWindow.Presenter is OverlappedPresenter p)
+            {
+                p.IsResizable = true;
+                p.IsMaximizable = true;
+                p.IsMinimizable = true;
+                p.SetBorderAndTitleBar(true, false);
+            }
+        }
+        else
+        {
+            AppWindow.SetPresenter(AppWindowPresenterKind.FullScreen);
+        }
+        UpdateMaxGlyph();
+    }
+
+    private void UpdateMaxGlyph()
+    {
+        if (MaxButton == null) return;
+        var max = AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen ||
+                  AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Maximized };
+        MaxButton.Content = max ? "\u2750" : "\u25A1";
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(MaxButton, max ? "Restore" : "Maximize");
     }
 
     // =========================================================================== core events
@@ -215,7 +246,7 @@ public sealed partial class MainWindow : Window
             case "warning":
                 ShowNotice(e.Text ?? "Something needs a look", e.Detail,
                     action: e.Code == "quick_share" ? ("Quit it", QuitGoogleQuickShare) : null);
-                if (!InFront) _notices?.Failed(e.Text ?? "Drift needs a look");
+                if (!InFront) _notices?.Failed(e.Text ?? "DriftX needs a look");
                 break;
             case "device_found" when e.Id != null && _route == Route.Devices:
                 // Link details adds whether it runs Drift; otherwise just the name and kind
@@ -550,7 +581,7 @@ public sealed partial class MainWindow : Window
             }
             case Route.Settings:
                 if (fresh) _settingsPage = "main";
-                p = $"Drift {Shell.Updates.Version ?? "dev"} · works with Quick Share";
+                p = $"DriftX {Shell.Updates.Version ?? "dev"} · works with Quick Share";
                 if (Shell.Updates.Available is { } upd) acts.Add(Pill($"Update to {upd}", true, () => _ = UpdateNow()));
                 // the core's log, for a problem report (it restarts with Drift: this session only)
                 acts.Add(Pill("Show log", false, () => Launch("explorer.exe", $"/select,\"{System.IO.Path.Combine(Shell.DataDir.Path, "core.log")}\"")));
@@ -1214,7 +1245,7 @@ public sealed partial class MainWindow : Window
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(trusted, "Trusted devices");
             trusted.Click += (_, _) => { _settingsPage = "trusted"; RenderSheet(); };
             SheetBody.Children.Add(Setting("Trusted devices", trusted, null));
-            SheetBody.Children.Add(Setting("Open at sign-in", Toggle("Open at sign-in", _s.OpenAtSignIn, v => { _s.OpenAtSignIn = v; SaveSettings(); SetOpenAtSignIn(v); }), "Starts Drift when you sign in to Windows."));
+            SheetBody.Children.Add(Setting("Open at sign-in", Toggle("Open at sign-in", _s.OpenAtSignIn, v => { _s.OpenAtSignIn = v; SaveSettings(); SetOpenAtSignIn(v); }), "Starts DriftX when you sign in to Windows."));
             Button? reset = null;
             reset = Pill(_btResetting ? "Restarting…" : "Restart Bluetooth", false, () => _ = ResetBluetooth(reset!));
             reset.IsEnabled = !_btResetting;
@@ -1228,7 +1259,7 @@ public sealed partial class MainWindow : Window
                 _s.KeepInTray = v;
                 SaveSettings();
                 UpdateTray();
-            }), "Keeps Drift running and ready to receive after you close the window."));
+            }), "Keeps DriftX running and ready to receive after you close the window."));
         }
     }
 
@@ -1424,7 +1455,7 @@ public sealed partial class MainWindow : Window
         _visTimer.Tick += (_, _) =>
         {
             if (_everyone && !_s.AlwaysVisible) { _visLeft -= 1; if (_visLeft <= 0) SetEveryone(false); }
-            _tray?.SetTip(_everyone ? (_s.AlwaysVisible ? "Drift · visible" : $"Drift · visible {Clock(_visLeft)}") : "Drift · hidden");
+            _tray?.SetTip(_everyone ? (_s.AlwaysVisible ? "DriftX · visible" : $"DriftX · visible {Clock(_visLeft)}") : "DriftX · hidden");
             SampleOnline();
             CheckStuckOnBluetooth();
         };
@@ -1457,12 +1488,12 @@ public sealed partial class MainWindow : Window
     }
 
     private void OfferUpdate(string v) =>
-        ShowNotice($"Drift {v} is available", "Update now, or keep this version for now.", action: ("Update", () => _ = UpdateNow()));
+        ShowNotice($"DriftX {v} is available", "Update now, or keep this version for now.", action: ("Update", () => _ = UpdateNow()));
 
     private async Task UpdateNow()
     {
         if (_transfers.Any(t => t.Active)) { ShowNotice("Finish the transfer first", "Then update from Settings.", 5000); return; }
-        ShowNotice("Updating Drift", "Downloading. Drift restarts when it's done.");
+        ShowNotice("Updating DriftX", "Downloading. Drift restarts when it's done.");
         if (!await Shell.Updates.Install()) ShowNotice("Couldn't update", "Check your connection and try again.", 6000);
     }
 
@@ -1521,13 +1552,13 @@ public sealed partial class MainWindow : Window
         {
             try
             {
-                var task = await Windows.ApplicationModel.StartupTask.GetAsync("DriftAtSignIn");
+                var task = await Windows.ApplicationModel.StartupTask.GetAsync("DriftXAtSignIn");
                 if (!on) { task.Disable(); return; }
                 var state = await task.RequestEnableAsync();
                 if (state is Windows.ApplicationModel.StartupTaskState.DisabledByUser or Windows.ApplicationModel.StartupTaskState.DisabledByPolicy)
                 {
                     _s.OpenAtSignIn = false; SaveSettings(); RenderSheet();
-                    ShowNotice("Windows has Drift off at sign-in", "Turn it on in Task Manager > Startup apps.", 7000);
+                    ShowNotice("Windows has DriftX off at sign-in", "Turn it on in Task Manager > Startup apps.", 7000);
                 }
             }
             catch { }
@@ -1536,8 +1567,8 @@ public sealed partial class MainWindow : Window
         try
         {
             using var run = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
-            if (on) run.SetValue("Drift", $"\"{Environment.ProcessPath}\" --tray");
-            else run.DeleteValue("Drift", throwOnMissingValue: false);
+            if (on) run.SetValue("DriftX", $"\"{Environment.ProcessPath}\" --tray");
+            else run.DeleteValue("DriftX", throwOnMissingValue: false);
         }
         catch { }
     }
@@ -1782,7 +1813,11 @@ public sealed partial class MainWindow : Window
     private double _reducedCheck;
     private bool _rendering;
 
-    private void OnAppWindowChanged(AppWindow sender, AppWindowChangedEventArgs args) => SyncFrameLoop();
+    private void OnAppWindowChanged(AppWindow sender, AppWindowChangedEventArgs args)
+    {
+        UpdateMaxGlyph();
+        SyncFrameLoop();
+    }
 
     private void OnWindowActivated(object sender, WindowActivatedEventArgs args) => SyncFrameLoop();
 
@@ -1917,6 +1952,20 @@ public sealed partial class MainWindow : Window
     private void OnActivity(object sender, RoutedEventArgs e) => Go(Route.Activity);
     private void OnSettings(object sender, RoutedEventArgs e) => Go(Route.Settings);
     private void OnMinimize(object sender, RoutedEventArgs e) { if (AppWindow.Presenter is OverlappedPresenter p) p.Minimize(); }
+
+    private void OnMaximize(object sender, RoutedEventArgs e)
+    {
+        if (AppWindow.Presenter is OverlappedPresenter p)
+        {
+            if (p.State == OverlappedPresenterState.Maximized) p.Restore();
+            else p.Maximize();
+        }
+        else if (AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen)
+        {
+            ToggleFullScreen();
+        }
+        UpdateMaxGlyph();
+    }
     private void OnClose(object sender, RoutedEventArgs e)
     {
         if (KeepInTray) AppWindow.Hide();
@@ -1932,7 +1981,7 @@ public sealed partial class MainWindow : Window
         await Wait(2.5); mock.SimulateIncoming(1);                         // request
         await Wait(3.0); _core.Respond(_focus!.Share, true); _focus.State = TState.Xfer; Go(Route.Transfer, _focus); // ring
         await Wait(2.4); Back();                                            // hide -> dock
-        await Wait(1.0); ChooseDevice([System.IO.Path.Combine(AppContext.BaseDirectory, "Drift.dll"), System.IO.Path.Combine(AppContext.BaseDirectory, "Drift.exe")]);
+        await Wait(1.0); ChooseDevice([System.IO.Path.Combine(AppContext.BaseDirectory, "DriftX.dll"), System.IO.Path.Combine(AppContext.BaseDirectory, "DriftX.exe")]);
         await Wait(4.0); var first = _m.Nodes.FirstOrDefault(); if (first != null) SendTo(first.Id, first.Name);
         await Wait(1.5); mock.SimulateIncoming(1);                         // a second request while sending
         await Wait(0.4); mock.SimulateIncoming(2);                         // and a third: the dock has to fold
