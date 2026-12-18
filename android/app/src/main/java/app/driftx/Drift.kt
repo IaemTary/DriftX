@@ -125,8 +125,20 @@ object Drift {
     private val prefs get() = app.getSharedPreferences("drift", Context.MODE_PRIVATE)
 
     val visible get() = visibility != Visibility.Hidden
+    val rootDriftDir: File
+        get() = File(Environment.getExternalStorageDirectory(), "DriftX")
+
+    private fun checkAllFilesAccess(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager()
+
+    var allFilesAccess by mutableStateOf(false)
+        private set
+
+    private var coreDir: String? = null
+
     val downloadDir: File
-        get() = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "DriftX")
+        get() = if (allFilesAccess) rootDriftDir
+                else File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "DriftX")
 
     fun init(ctx: Context) {
         if (core != null) return
@@ -166,15 +178,26 @@ object Drift {
         core = c
         multicast = (app.getSystemService(Context.WIFI_SERVICE) as WifiManager)
             .createMulticastLock("drift-mdns").apply { setReferenceCounted(false); acquire() }
-        downloadDir.mkdirs()
+        allFilesAccess = checkAllFilesAccess()
+        val dir = downloadDir
+        dir.mkdirs()
+        coreDir = dir.absolutePath
         val cfg = JSONObject()
             .put("device_name", name)
-            .put("download_dir", downloadDir.absolutePath)
+            .put("download_dir", dir.absolutePath)
             .put("data_dir", app.filesDir.absolutePath)
         DeviceKey.secretHex(app)?.let { cfg.put("device_secret", it) }
         started = c.start(cfg)
         if (started) show(if (prefs.getBoolean("always_visible", false)) Visibility.Always else Visibility.TenMinutes)
         else notice = Notice("DriftX couldn't start", "Restart the app.", lasting = true)
+        if (!allFilesAccess) {
+            notice = Notice(
+                "Save straight to DriftX folder",
+                "Android 12+ needs All files access to create DriftX at the root of storage. Until allowed, files save to Download/DriftX.",
+                lasting = true,
+                action = "Allow" to { requestAllFilesAccess() },
+            )
+        }
     }
 
     private fun systemName() = Settings.Global.getString(app.contentResolver, "device_name")?.takeIf { it.isNotBlank() } ?: Build.MODEL
@@ -282,7 +305,7 @@ object Drift {
                 return when (savePreset) {
                     "Download" -> "Download"
                     "Quick Share" -> "Download/Quick Share"
-                    else -> "Download/DriftX"
+                    else -> if (allFilesAccess) "DriftX" else "Download/DriftX"
                 }
             }
             return customFolders.firstOrNull { it.uri == t.toString() }?.label ?: labelForTree(t)
@@ -433,6 +456,45 @@ object Drift {
         } else visibleUntil = 0
         cmd("visibility", "everyone" to (v != Visibility.Hidden))
         VisibleService.visibilityChanged()
+    }
+
+    fun requestAllFilesAccess() {
+        notice = null
+        runCatching {
+            app.startActivity(
+                Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION)
+                    .setData(Uri.parse("package:${app.packageName}"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+    }
+
+    fun onForeground() {
+        val now = checkAllFilesAccess()
+        if (now != allFilesAccess) {
+            allFilesAccess = now
+            if (now && notice?.title == "Save straight to DriftX folder") notice = null
+        }
+        if (coreDir != downloadDir.absolutePath) {
+            restartCore()
+        }
+    }
+
+    private fun restartCore() {
+        core?.stop()
+        core = null
+        val dir = downloadDir
+        dir.mkdirs()
+        coreDir = dir.absolutePath
+        val nc = Core { e -> main.post { onEvent(e) } }
+        core = nc
+        val cfg = JSONObject()
+            .put("device_name", name)
+            .put("download_dir", dir.absolutePath)
+            .put("data_dir", app.filesDir.absolutePath)
+        DeviceKey.secretHex(app)?.let { cfg.put("device_secret", it) }
+        started = nc.start(cfg)
+        if (started) show(visibility)
     }
 
     /** Re-announce visibility (mDNS/BLE) after a transfer, in case the core paused it. */

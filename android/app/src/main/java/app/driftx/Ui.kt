@@ -719,6 +719,11 @@ private fun SettingsSheet(close: () -> Unit, onPage: (Boolean) -> Unit) {
                 }, 12.sp, p.g1)
             }
             Setting("Saving to", Drift.saveLabel, null, chevron = true) { savingFolderOpen = true }
+            if (!Drift.allFilesAccess) {
+                Setting("Storage access", "Allow root DriftX", "Lets DriftX save directly to /storage/emulated/0/DriftX instead of Download/DriftX.", chevron = true) {
+                    Drift.requestAllFilesAccess()
+                }
+            }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 T("Look", 13.sp, p.g1)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -808,6 +813,7 @@ private fun Modifier.dashedBorder(color: Color, width: Dp = 1.dp, dash: Dp = 10.
 @Composable
 private fun SavingFolderDialog(onDismiss: () -> Unit) {
     val p = LocalPal.current
+    val ctx = LocalContext.current
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) runCatching { Drift.addCustomFolder(uri) }
     }
@@ -848,8 +854,8 @@ private fun SavingFolderDialog(onDismiss: () -> Unit) {
         ) {
             T("Saving Folder", 21.sp, p.fg, weight = 600, tracking = (-0.02).em)
             val presets = listOf(
+                "DriftX" to if (Drift.allFilesAccess) "DriftX" else "Download/DriftX",
                 "Download" to "Download",
-                "DriftX" to "Download/DriftX",
                 "Quick Share" to "Download/Quick Share",
             )
             for ((key, label) in presets) {

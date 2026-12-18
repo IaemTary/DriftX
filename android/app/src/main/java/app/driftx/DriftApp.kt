@@ -12,7 +12,7 @@ class DriftApp : Application() {
         Updater.init(this)
         Updater.check(false)
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
-            override fun onActivityResumed(a: Activity) { inFront = true; Updater.onForeground() }
+            override fun onActivityResumed(a: Activity) { inFront = true; Updater.onForeground(); Drift.onForeground() }
             override fun onActivityPaused(a: Activity) { inFront = false }
             override fun onActivityCreated(a: Activity, b: Bundle?) {}
             override fun onActivityStarted(a: Activity) {}
