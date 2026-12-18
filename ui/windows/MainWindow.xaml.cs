@@ -64,6 +64,7 @@ public sealed partial class MainWindow : Window
         public string? TextKind;   // url | text | address | phone
         public string? TextBody;   // what arrived
         public List<string>? SendPaths; // outgoing: what was sent (Try again after a failure)
+        public List<string>? SendNames;
         public long MovingSinceMs;       // when it started moving (to notice it's stuck on Bluetooth)
         public bool WarnedSlow;
         public long SlowSinceMs;         // on a fast link: since when it has been slow (0 = it isn't)
@@ -113,6 +114,7 @@ public sealed partial class MainWindow : Window
     private Transfer? _focus;
     private readonly List<Transfer> _transfers = new();
     private List<string> _sendPaths = new();
+    private List<string> _sendNames = new();
     private (string kind, string body)? _sendText; // a link or some text to send instead of files
 
     [DllImport("user32.dll")] private static extern uint GetDpiForWindow(nint hwnd);
@@ -1081,7 +1083,8 @@ public sealed partial class MainWindow : Window
         if (t.SendPaths is { Count: > 0 } paths)
         {
             var still = paths.Where(File.Exists).ToList();
-            return still.Count == 0 ? null : ("Try again", () => { HideNotice(); ChooseDevice(still); });
+            var stillNames = paths.Select((p, i) => t.SendNames != null && i < t.SendNames.Count ? t.SendNames[i] : System.IO.Path.GetFileName(p)).ToList();
+            return still.Count == 0 ? null : ("Try again", () => { HideNotice(); ChooseDevice(still, names: stillNames); });
         }
         if (t.TextKind is { } k && t.TextBody is { } b) return ("Try again", () => { HideNotice(); ChooseDeviceText(k, b); });
         return null;
@@ -1882,19 +1885,27 @@ public sealed partial class MainWindow : Window
         var folder = await picker.PickSingleFolderAsync();
         if (folder == null) return;
         var paths = new List<string>();
-        await CollectFolderFiles(folder, paths);
-        if (paths.Count > 0) ChooseDevice(paths, add);
+        var names = new List<string>();
+        await CollectFolderFiles(folder, folder.Name, paths, names);
+        if (paths.Count > 0) ChooseDevice(paths, add, names);
     }
 
-    private static async Task CollectFolderFiles(Windows.Storage.StorageFolder folder, List<string> paths)
+    private static async Task CollectFolderFiles(Windows.Storage.StorageFolder folder, string prefix, List<string> paths, List<string> names)
     {
         try
         {
             var items = await folder.GetItemsAsync();
             foreach (var item in items)
             {
-                if (item is Windows.Storage.StorageFile file) paths.Add(file.Path);
-                else if (item is Windows.Storage.StorageFolder sub) await CollectFolderFiles(sub, paths);
+                if (item is Windows.Storage.StorageFile file)
+                {
+                    paths.Add(file.Path);
+                    names.Add(prefix + "/" + file.Name);
+                }
+                else if (item is Windows.Storage.StorageFolder sub)
+                {
+                    await CollectFolderFiles(sub, prefix + "/" + sub.Name, paths, names);
+                }
             }
         }
         catch { }
@@ -1914,18 +1925,23 @@ public sealed partial class MainWindow : Window
         RenderSheet();
     }
 
-    private void ChooseDevice(List<string> paths, bool add = false)
+    private void ChooseDevice(List<string> paths, bool add = false, List<string>? names = null)
     {
         if (paths.Count == 0) return;
-        // more files while choosing a device: add them (dropped or picked), don't start over
+        var useNames = names ?? paths.Select(System.IO.Path.GetFileName).ToList();
         if (add && _route == Route.Devices && _sendText == null)
         {
-            // the devices found so far stay; only the heading changes ("Send 3 files")
-            _sendPaths = _sendPaths.Concat(paths).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            for (var i = 0; i < paths.Count; i++)
+            {
+                if (_sendPaths.Contains(paths[i], StringComparer.OrdinalIgnoreCase)) continue;
+                _sendPaths.Add(paths[i]);
+                _sendNames.Add(i < useNames.Count ? useNames[i] : System.IO.Path.GetFileName(paths[i]));
+            }
             RenderFooter(false);
             return;
         }
-        _sendPaths = paths;
+        _sendPaths = paths.ToList();
+        _sendNames = useNames.ToList();
         _sendText = null;
         StartChoosing();
     }
@@ -1937,6 +1953,7 @@ public sealed partial class MainWindow : Window
         if (body.Length == 0) return;
         if (body.Length > 20_000) body = body[..20_000];
         _sendPaths = new();
+        _sendNames = new();
         _sendText = (kind, body);
         StartChoosing();
     }
@@ -1998,11 +2015,13 @@ public sealed partial class MainWindow : Window
     private void SendTo(string id, string name)
     {
         _core.Scan(false);
-        var files = _sendPaths.Select(p => new CoreFile(System.IO.Path.GetFileName(p), File.Exists(p) ? new System.IO.FileInfo(p).Length : 0)).ToArray();
-        var t = new Transfer { Incoming = false, Peer = name, Files = files, State = TState.Connecting, SendPaths = _sendPaths.ToList() };
+        var files = _sendPaths.Select((p, i) => new CoreFile(
+            i < _sendNames.Count ? _sendNames[i] : System.IO.Path.GetFileName(p),
+            File.Exists(p) ? new System.IO.FileInfo(p).Length : 0)).ToArray();
+        var t = new Transfer { Incoming = false, Peer = name, Files = files, State = TState.Connecting, SendPaths = _sendPaths.ToList(), SendNames = _sendNames.ToList() };
         if (_sendText is { } st) { t.Texts = 1; t.TextKind = st.kind; t.TextBody = st.body; }
         _transfers.Insert(0, t);
-        _core.Send(id, _sendPaths, _sendText is { } s2 ? [s2] : null);
+        _core.Send(id, _sendPaths, _sendText is { } s2 ? [s2] : null, _sendNames);
         Go(Route.Waiting, t);
     }
 

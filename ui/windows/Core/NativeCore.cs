@@ -56,8 +56,15 @@ public sealed unsafe partial class NativeCore : ICore
 
     public void Respond(ulong share, bool accept) => Command(new { c = "respond", share, accept });
     public void Scan(bool on) => Command(new { c = "scan", on });
-    public void Send(string deviceId, IReadOnlyList<string> paths, IReadOnlyList<(string kind, string body)>? texts = null) =>
-        Command(new { c = "send", device = deviceId, paths, texts = (texts ?? []).Select(t => new { t.kind, t.body }).ToArray() });
+    public void Send(string deviceId, IReadOnlyList<string> paths, IReadOnlyList<(string kind, string body)>? texts = null, IReadOnlyList<string>? names = null) =>
+        Command(new
+        {
+            c = "send",
+            device = deviceId,
+            paths,
+            names = names ?? paths.Select(p => System.IO.Path.GetFileName(p)).ToArray(),
+            texts = (texts ?? []).Select(t => new { t.kind, t.body }).ToArray()
+        });
     public void Cancel(ulong share) => Command(new { c = "cancel", share });
     public void SetVisible(bool everyone) => Command(new { c = "visibility", everyone });
     public void Trust(ulong share) => Command(new { c = "trust", share });

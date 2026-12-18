@@ -73,7 +73,7 @@ public interface ICore : IDisposable
     void Respond(ulong share, bool accept);
     void Scan(bool on);
     /// Files and/or texts (kind: url | text | address | phone).
-    void Send(string deviceId, IReadOnlyList<string> paths, IReadOnlyList<(string kind, string body)>? texts = null);
+    void Send(string deviceId, IReadOnlyList<string> paths, IReadOnlyList<(string kind, string body)>? texts = null, IReadOnlyList<string>? names = null);
     void Cancel(ulong share);
     /// Visible to everyone nearby (Quick Share's 10-minute "Everyone"), or hidden.
     void SetVisible(bool everyone);

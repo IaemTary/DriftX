@@ -145,11 +145,13 @@ public sealed class MockCore : ICore
         }, cts.Token);
     }
 
-    public void Send(string deviceId, IReadOnlyList<string> paths, IReadOnlyList<(string kind, string body)>? texts = null)
+    public void Send(string deviceId, IReadOnlyList<string> paths, IReadOnlyList<(string kind, string body)>? texts = null, IReadOnlyList<string>? names = null)
     {
         var id = Interlocked.Increment(ref _next) - 1;
         var dev = Devices.FirstOrDefault(d => d.id == deviceId);
-        var files = paths.Select(p => new FileInfo(Path.GetFileName(p), File.Exists(p) ? new System.IO.FileInfo(p).Length : 40_000_000)).ToArray();
+        var files = paths.Select((p, i) => new FileInfo(
+            names != null && i < names.Count ? names[i] : Path.GetFileName(p),
+            File.Exists(p) ? new System.IO.FileInfo(p).Length : 40_000_000)).ToArray();
         _ = Task.Run(async () =>
         {
             await Task.Delay(600, _stop.Token);
