@@ -1154,6 +1154,7 @@ fun sanitizeFileName(name: String): String {
     return cleaned.trim().trimEnd('.').ifBlank { "file" }
 }
 
+// Loose files keep empty rel path so categoryForName decides
 fun sanitizeRelPath(name: String): String {
     val parts = name.replace('\\', '/').split('/')
         .filter { it.isNotBlank() && it != "." && it != ".." }

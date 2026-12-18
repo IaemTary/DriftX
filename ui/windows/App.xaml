@@ -96,7 +96,7 @@
                 <Setter Property="FocusVisualMargin" Value="-2" />
                 <Setter Property="FocusVisualPrimaryBrush" Value="{StaticResource DriftFg}" />
                 <Setter Property="Width" Value="30" />
-                <Setter Property="Height" Value="30" />
+                <Setter Property="Height" Value="32" />
                 <Setter Property="Padding" Value="0" />
                 <Setter Property="Background" Value="{StaticResource DriftClear}" />
                 <Setter Property="Foreground" Value="{StaticResource DriftGrey1}" />
@@ -129,12 +129,12 @@
 
             <!-- Window glyphs (– ×): bare 14px text; hover is a 22px circle (never an oval). -->
             <Style x:Key="WinGlyph" TargetType="Button" BasedOn="{StaticResource Glyph}">
-                <Setter Property="Width" Value="22" />
+                <Setter Property="Width" Value="34" />
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="Button">
                             <Grid Background="Transparent">
-                                <Ellipse x:Name="Hover" Width="22" Height="22" Fill="{StaticResource DriftFg}" Opacity="0" />
+                                <Ellipse x:Name="Hover" Width="30" Height="30" Fill="{StaticResource DriftFg}" Opacity="0" />
                                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{TemplateBinding Foreground}"
                                                   FontFamily="{TemplateBinding FontFamily}" FontSize="{TemplateBinding FontSize}"
                                                   Content="{TemplateBinding Content}" />

@@ -106,6 +106,8 @@ public sealed partial class MainWindow : Window
     private Settings _s = new();
     private bool _everyone = true;
     private double _visLeft = 600;
+    private double _scale = 1, _largeW = 720, _largeH = 1000;
+    private bool _isLarge = true;
 
     private Route _route = Route.Home;
     private Transfer? _focus;
@@ -192,33 +194,34 @@ public sealed partial class MainWindow : Window
     {
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(DragRegion);
-        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
-        var scale = GetDpiForWindow(hwnd) / 96.0;
-        const double startW = 520, startH = 720, maxW = 720, maxH = 1040;
-        var size = new SizeInt32((int)(startW * scale), (int)(startH * scale));
+        _hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        _scale = GetDpiForWindow(_hwnd) / 96.0;
+        var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
+        _largeW = Math.Min(720, Math.Max(380, area.Width / _scale - 24));
+        _largeH = Math.Min(1000, Math.Max(520, area.Height / _scale - 64));
         if (AppWindow.Presenter is OverlappedPresenter p)
         {
-            p.IsResizable = true;
+            p.IsResizable = false;
             p.IsMaximizable = false;
             p.IsMinimizable = true;
             p.SetBorderAndTitleBar(true, false);
         }
-        AppWindow.ResizeClient(size);
-        var corrected = false;
-        Root.SizeChanged += (_, e) =>
-        {
-            if (corrected) return;
-            corrected = true;
-            var dw = startW - e.NewSize.Width;
-            var dh = startH - e.NewSize.Height;
-            if (Math.Abs(dw) < 0.5 && Math.Abs(dh) < 0.5) return;
-            var cur = AppWindow.Size;
-            AppWindow.Resize(new SizeInt32((int)Math.Round(cur.Width + dw * scale), (int)Math.Round(cur.Height + dh * scale)));
-        };
-        Shell.WindowLimits.Apply(hwnd, startW, startH, maxW, maxH);
-        var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
-        AppWindow.Move(new PointInt32(area.X + (area.Width - size.Width) / 2, area.Y + (area.Height - size.Height) / 2));
+        _isLarge = true;
+        ApplyPresetSize();
         AppWindow.Title = "DriftX";
+        if (MaxButton != null) MaxButton.Content = "\u2750";
+    }
+
+    private void ApplyPresetSize()
+    {
+        if (_hwnd == 0) _hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        _scale = GetDpiForWindow(_hwnd) / 96.0;
+        double w = _isLarge ? _largeW : 380;
+        double h = _isLarge ? _largeH : 520;
+        var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
+        int pw = (int)(w * _scale), ph = (int)(h * _scale);
+        AppWindow.ResizeClient(new SizeInt32(pw, ph));
+        AppWindow.Move(new PointInt32(area.X + (area.Width - pw) / 2, area.Y + (area.Height - ph) / 2));
     }
 
     // =========================================================================== core events
@@ -462,10 +465,11 @@ public sealed partial class MainWindow : Window
         ShowSheet(sheet);
         var isSettings = route == Route.Settings;
         Headline.Visibility = sheet ? Visibility.Collapsed : Visibility.Visible;
-        Subline.Visibility = sheet && !isSettings ? Visibility.Collapsed : Visibility.Visible;
+        Subline.Visibility = route == Route.Activity ? Visibility.Collapsed : Visibility.Visible;
         Credits.Visibility = isSettings ? Visibility.Visible : Visibility.Collapsed;
-        Actions.Visibility = sheet ? Visibility.Collapsed : Visibility.Visible;
-        Sheet.Margin = new Thickness(0, 48, 0, isSettings ? 92 : 44);
+        Credits.Text = "DriftX by IaemTary  ·  based on Drift by dan-el-7";
+        Actions.Visibility = Visibility.Visible;
+        Sheet.Margin = new Thickness(0, 48, 0, isSettings ? 118 : (route == Route.Activity ? 56 : 44));
         if (sheet) { _sheetSig = ""; RenderSheet(); }
         RenderFooter(fresh: true);
         RenderDock();
@@ -612,12 +616,33 @@ public sealed partial class MainWindow : Window
             var root = Content?.XamlRoot;
             var keyboard = root != null && Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(root) is Control { FocusState: FocusState.Keyboard };
             Actions.Children.Clear();
-            for (var i = 0; i < acts.Count; i += 3)
+            if (_route is Route.Home or Route.Devices)
             {
-                var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-                for (var j = i; j < Math.Min(i + 3, acts.Count); j++) row.Children.Add(acts[j]);
-                Actions.Children.Add(row);
+                for (var i = 0; i < acts.Count; i += 3)
+                {
+                    var grid = new Grid { ColumnSpacing = 8 };
+                    for (var k = 0; k < 3; k++) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    for (var k = 0; k < 3 && i + k < acts.Count; k++)
+                    {
+                        var b = acts[i + k];
+                        b.HorizontalAlignment = HorizontalAlignment.Stretch;
+                        b.HorizontalContentAlignment = HorizontalAlignment.Center;
+                        Grid.SetColumn(b, k);
+                        grid.Children.Add(b);
+                    }
+                    Actions.Children.Add(grid);
+                }
             }
+            else
+            {
+                for (var i = 0; i < acts.Count; i += 3)
+                {
+                    var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+                    for (var j = i; j < Math.Min(i + 3, acts.Count); j++) row.Children.Add(acts[j]);
+                    Actions.Children.Add(row);
+                }
+            }
+            Actions.Visibility = acts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             if (root != null && acts.Count > 0) acts[0].Focus(keyboard ? FocusState.Keyboard : FocusState.Pointer);
         }
         if (fresh) Rise(Footer);
@@ -735,13 +760,20 @@ public sealed partial class MainWindow : Window
         foreach (var t in running) t.StayedOnline = (t.StayedOnline ?? true) && online;
     }
 
-    private Button Pill(string text, bool solid, Action onClick, bool inverted = false, bool soft = false)
+    private Button Pill(string text, bool solid, Action onClick, bool inverted = false, bool soft = false, bool small = false)
     {
         var b = new Button
         {
             Content = text,
             Style = (Style)Application.Current.Resources[solid ? "PillSolid" : "Pill"],
         };
+        if (small)
+        {
+            b.FontSize = 12;
+            b.Height = 34;
+            b.Padding = new Thickness(12, 0, 12, 1);
+            b.CornerRadius = new CornerRadius(17);
+        }
         if (inverted)
         {
             b.Foreground = Brush(solid ? D.Fg : D.Bg);
@@ -765,13 +797,14 @@ public sealed partial class MainWindow : Window
             Content = text,
             Style = Bare,
             FontFamily = (FontFamily)Application.Current.Resources["DriftText"],
-            FontSize = 13,
+            FontSize = 15,
             FontWeight = Microsoft.UI.Text.FontWeights.Medium,
             Foreground = Brush(D.Grey1),
             Padding = new Thickness(6, 6, 6, 6),
-            Height = 42,
+            Height = 46,
             VerticalContentAlignment = VerticalAlignment.Center,
             HorizontalContentAlignment = HorizontalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
             Background = Brush(Microsoft.UI.Colors.Transparent),
             BorderThickness = new Thickness(0),
         };
@@ -1288,8 +1321,12 @@ public sealed partial class MainWindow : Window
                 SaveSettings();
                 SetEveryone(i != 2);
             }), _s.AlwaysVisible ? "Phones nearby can always find this PC." : null));
-            const int MaxCustom = 3;
-            var saveStack = new StackPanel { Spacing = 8 };
+            const int MaxCustom = 4;
+            static string ShortName(string path)
+            {
+                var n = System.IO.Path.GetFileName(path.TrimEnd('\\', '/'));
+                return string.IsNullOrEmpty(n) ? path : n;
+            }
             void SetPreset(string preset)
             {
                 var up = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -1303,27 +1340,30 @@ public sealed partial class MainWindow : Window
                 _core.Configure(_s.Name, _s.Folder);
                 RenderSheet();
             }
+            var saveStack = new StackPanel { Spacing = 8 };
             var presetRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-            presetRow.Children.Add(Pill("DriftX", _s.Folder.EndsWith("DriftX"), () => SetPreset("DriftX")));
-            presetRow.Children.Add(Pill("Download", _s.Folder.EndsWith("Downloads"), () => SetPreset("Download")));
-            presetRow.Children.Add(Pill("Quick Share", _s.Folder.EndsWith("Quick Share"), () => SetPreset("Quick Share")));
-            saveStack.Children.Add(presetRow);
-            var customBtn = Pill(_s.CustomFolders.Count >= MaxCustom ? "Custom Locations (max)" : "Custom Locations", false, () => _ = PickFolder());
+            presetRow.Children.Add(Pill("DriftX", _s.Folder.EndsWith("DriftX"), () => SetPreset("DriftX"), small: true));
+            presetRow.Children.Add(Pill("Download", _s.Folder.EndsWith("Downloads"), () => SetPreset("Download"), small: true));
+            presetRow.Children.Add(Pill("Quick Share", _s.Folder.EndsWith("Quick Share"), () => SetPreset("Quick Share"), small: true));
+            var customBtn = Pill(_s.CustomFolders.Count >= MaxCustom ? "Custom Locations (max)" : "Custom Locations", false, () => _ = PickFolder(), small: true);
             customBtn.IsEnabled = _s.CustomFolders.Count < MaxCustom;
             if (!customBtn.IsEnabled) customBtn.Opacity = 0.4;
-            saveStack.Children.Add(customBtn);
+            presetRow.Children.Add(customBtn);
+            saveStack.Children.Add(presetRow);
             if (_s.CustomFolders.Count > 0)
             {
+                var cfRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
                 foreach (var cf in _s.CustomFolders.ToList())
                 {
-                    var cfRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+                    var item = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
                     var path = cf;
-                    cfRow.Children.Add(Pill(cf, _s.Folder == cf, () => { _s.Folder = cf; SaveSettings(); _core.Configure(_s.Name, _s.Folder); RenderSheet(); }));
-                    var rm = new Button { Style = Bare, Content = "×", FontSize = 14, Padding = new Thickness(6, 2, 6, 2), Foreground = Brush(D.Grey1), FontFamily = (FontFamily)Application.Current.Resources["DriftText"] };
+                    item.Children.Add(Pill(ShortName(cf), _s.Folder == cf, () => { _s.Folder = cf; SaveSettings(); _core.Configure(_s.Name, _s.Folder); RenderSheet(); }, small: true));
+                    var rm = new Button { Style = Bare, Content = "×", FontSize = 13, Padding = new Thickness(4, 0, 4, 0), Foreground = Brush(D.Grey1), FontFamily = (FontFamily)Application.Current.Resources["DriftText"], VerticalAlignment = VerticalAlignment.Center };
                     rm.Click += (_, _) => { _s.CustomFolders.Remove(path); if (_s.Folder == path) { var up = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); _s.Folder = System.IO.Path.Combine(up, "DriftX"); _core.Configure(_s.Name, _s.Folder); } SaveSettings(); RenderSheet(); };
-                    cfRow.Children.Add(rm);
-                    saveStack.Children.Add(cfRow);
+                    item.Children.Add(rm);
+                    cfRow.Children.Add(item);
                 }
+                saveStack.Children.Add(cfRow);
             }
             saveStack.Children.Add(new TextBlock { Text = _s.Folder, FontSize = 12, Foreground = Brush(D.Grey1), TextWrapping = TextWrapping.Wrap, FontFamily = (FontFamily)Application.Current.Resources["DriftText"] });
             SheetBody.Children.Add(Setting("Save to", saveStack, null));
@@ -1339,6 +1379,7 @@ public sealed partial class MainWindow : Window
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(trusted, "Trusted devices");
             trusted.Click += (_, _) => { _settingsPage = "trusted"; RenderSheet(); };
             SheetBody.Children.Add(Setting("Trusted devices", trusted, null));
+            SheetBody.Children.Add(Setting("Updates", Pill("Check for updates", false, () => _ = ManualCheckUpdates(), small: true), $"DriftX {Shell.Updates.Version ?? "dev"} · works with Quick Share"));
             SheetBody.Children.Add(Setting("Open at sign-in", Toggle("Open at sign-in", _s.OpenAtSignIn, v => { _s.OpenAtSignIn = v; SaveSettings(); SetOpenAtSignIn(v); }), "Starts DriftX when you sign in to Windows."));
             Button? reset = null;
             reset = Pill(_btResetting ? "Restarting…" : "Restart Bluetooth", false, () => _ = ResetBluetooth(reset!));
@@ -1589,6 +1630,27 @@ public sealed partial class MainWindow : Window
         if (_transfers.Any(t => t.Active)) { ShowNotice("Finish the transfer first", "Then update from Settings.", 5000); return; }
         ShowNotice("Updating DriftX", "Downloading. Drift restarts when it's done.");
         if (!await Shell.Updates.Install()) ShowNotice("Couldn't update", "Check your connection and try again.", 6000);
+    }
+
+    private async Task ManualCheckUpdates()
+    {
+        ShowNotice("Checking for updates…", null, 3000);
+        try
+        {
+            using var http = new System.Net.Http.HttpClient();
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("DriftX");
+            var json = await http.GetStringAsync("https://api.github.com/repos/IaemTary/DriftX/releases/latest");
+            using var doc = JsonDocument.Parse(json);
+            var tag = doc.RootElement.GetProperty("tag_name").GetString()?.TrimStart('v') ?? "";
+            var cur = Shell.Updates.Version ?? "";
+            static int[] Ver(string v) => v.Split('-')[0].Split('.').Select(x => int.TryParse(x, out var n) ? n : 0).ToArray();
+            var a = Ver(tag); var b = Ver(cur);
+            var newer = false;
+            for (var i = 0; i < Math.Max(a.Length, b.Length); i++) { var d = (i < a.Length ? a[i] : 0) - (i < b.Length ? b[i] : 0); if (d != 0) { newer = d > 0; break; } }
+            if (newer) ShowNotice($"DriftX {tag} is available", "Update now, or keep this version for now.", action: ("Update", () => _ = UpdateNow()));
+            else ShowNotice("You're up to date", $"DriftX {cur} is the latest release.", 5000);
+        }
+        catch { ShowNotice("Couldn't check for updates", "Check your connection and try again.", 5000); }
     }
 
     private void Quit()
@@ -1846,7 +1908,7 @@ public sealed partial class MainWindow : Window
         var f = await picker.PickSingleFolderAsync();
         if (f == null) return;
         _s.Folder = f.Path;
-        if (!_s.CustomFolders.Contains(f.Path) && _s.CustomFolders.Count < 3) _s.CustomFolders.Add(f.Path);
+        if (!_s.CustomFolders.Contains(f.Path) && _s.CustomFolders.Count < 4) _s.CustomFolders.Add(f.Path);
         SaveSettings();
         _core.Configure(_s.Name, _s.Folder);
         RenderSheet();
@@ -2115,16 +2177,11 @@ public sealed partial class MainWindow : Window
     private void OnSettings(object sender, RoutedEventArgs e) => Go(Route.Settings);
     private void OnMinimize(object sender, RoutedEventArgs e) { if (AppWindow.Presenter is OverlappedPresenter p) p.Minimize(); }
 
-    private bool _isMaximized;
     private void OnMaximize(object sender, RoutedEventArgs e)
     {
-        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
-        var scale = GetDpiForWindow(hwnd) / 96.0;
-        _isMaximized = !_isMaximized;
-        double w = _isMaximized ? 720 : 520;
-        double h = _isMaximized ? 1040 : 720;
-        AppWindow.ResizeClient(new SizeInt32((int)(w * scale), (int)(h * scale)));
-        if (MaxButton != null) MaxButton.Content = _isMaximized ? "\u2750" : "\u25A1";
+        _isLarge = !_isLarge;
+        ApplyPresetSize();
+        if (MaxButton != null) MaxButton.Content = _isLarge ? "\u2750" : "\u25A1";
     }
 
     private void OnClose(object sender, RoutedEventArgs e)
