@@ -177,7 +177,9 @@ public sealed partial class MainWindow : Window
         SetTitleBar(DragRegion);
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         var scale = GetDpiForWindow(hwnd) / 96.0;
-        var size = new SizeInt32((int)(D.WindowWidth * scale), (int)(D.WindowHeight * scale));
+        // Starts at a medium size; resizable between original 380x520 and 720x1000.
+        const double startW = 520, startH = 720, maxW = 720, maxH = 1000;
+        var size = new SizeInt32((int)(startW * scale), (int)(startH * scale));
         if (AppWindow.Presenter is OverlappedPresenter p)
         {
             p.IsResizable = true;
@@ -191,14 +193,13 @@ public sealed partial class MainWindow : Window
         {
             if (corrected) return;
             corrected = true;
-            var dw = D.WindowWidth - e.NewSize.Width;
-            var dh = D.WindowHeight - e.NewSize.Height;
+            var dw = startW - e.NewSize.Width;
+            var dh = startH - e.NewSize.Height;
             if (Math.Abs(dw) < 0.5 && Math.Abs(dh) < 0.5) return;
             var cur = AppWindow.Size;
             AppWindow.Resize(new SizeInt32((int)Math.Round(cur.Width + dw * scale), (int)Math.Round(cur.Height + dh * scale)));
         };
-        // Min: original 380x520; Max: 720x1000 (matching the tall File Explorer window)
-        Shell.WindowLimits.Apply(hwnd, D.WindowWidth, D.WindowHeight, 720, 1000);
+        Shell.WindowLimits.Apply(hwnd, D.WindowWidth, D.WindowHeight, maxW, maxH);
         var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
         AppWindow.Move(new PointInt32(area.X + (area.Width - size.Width) / 2, area.Y + (area.Height - size.Height) / 2));
         AppWindow.Title = "DriftX";
