@@ -38,7 +38,7 @@ if ($LASTEXITCODE) { throw "splash render failed" }
 $releases = Join-Path (Join-Path $root "dist") "releases"
 if ($Clean -and (Test-Path $releases)) { Remove-Item $releases -Recurse -Force }
 if ($Publish) {
-    $token = (gh auth token).Trim()
+    $token = if ($env:GH_TOKEN) { $env:GH_TOKEN } else { (gh auth token).Trim() }
     Write-Host "previous release (for delta updates)"
     vpk download github --repoUrl $repo --token $token --outputDir $releases
     if ($LASTEXITCODE) { Write-Warning "no previous release to build a delta from" }
@@ -62,15 +62,19 @@ if ($Publish) {
         "DriftX-win-Setup.exe", "DriftX-win-Portable.zip"
     ) | Where-Object { Test-Path $_ }
     Get-ChildItem "DriftX-$Version-delta.nupkg" -ErrorAction SilentlyContinue | ForEach-Object { $files += $_.Name }
-    $exists = $false
+    $failed = 0
     gh release view "v$Version" --repo $repo *> $null
-    if ($LASTEXITCODE -eq 0) { $exists = $true }
-    if ($exists) {
+    if ($LASTEXITCODE -eq 0) {
         gh release upload "v$Version" --repo $repo --clobber @files
         $failed = $LASTEXITCODE
     } else {
         gh release create "v$Version" --repo $repo --title "DriftX $Version" --generate-notes @files
         $failed = $LASTEXITCODE
+        if ($failed) {
+            # Android workflow may have created the release between view and create: retry as upload.
+            gh release upload "v$Version" --repo $repo --clobber @files
+            $failed = $LASTEXITCODE
+        }
     }
     Pop-Location
     if ($failed) { throw "gh release upload/create failed" }
