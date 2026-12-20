@@ -1483,7 +1483,7 @@ public sealed partial class MainWindow : Window
                 }
             }
         }
-        else if (_route == Route.Settings && _settingsPage == "trusted")        else if (_route == Route.Settings && _settingsPage == "trusted")
+        else if (_route == Route.Settings && _settingsPage == "trusted")
         {
             // Trusted devices open as their own card, so the settings list never grows with them.
             SheetBody.Children.Clear();
