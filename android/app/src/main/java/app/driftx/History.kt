@@ -36,7 +36,7 @@ class HistoryFile(
     val uri: String? = null,
 )
 
-class HistoryItem(
+data class HistoryItem(
     val time: Long,
     val incoming: Boolean,
     val peer: String,
