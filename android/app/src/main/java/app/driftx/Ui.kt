@@ -1,5 +1,6 @@
 package app.driftx
 
+import android.Manifest
 import android.app.DownloadManager
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -39,6 +40,7 @@ import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.activity.compose.BackHandler
+import androidx.core.content.ContextCompat
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -89,6 +91,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -100,6 +107,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -254,6 +262,14 @@ fun DriftUi() {
             Drift.reannounce()
         }
     }
+
+    LaunchedEffect(Drift.outbox) {
+        if (Drift.outbox != null && Qr.hosting) {
+            Qr.stopHosting(LocalContext.current.applicationContext)
+        }
+    }
+
+    BackHandler(enabled = Qr.scanning) { Qr.scanning = false }
     // back from picking a device cancels it; back from a transfer hides it (it keeps going);
     // back from a finished transfer dismisses it
     val panelPeek = rememberBackPeek(!settings && (r == Route.Pick || r is Route.Done || r is Route.Xfer)) {
@@ -301,9 +317,30 @@ fun DriftUi() {
                     T(if (settings) "Close" else "Settings", 13.sp, p.g1, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { settings = !settings }.padding(8.dp))
                 }
                 if (r == Route.Home && Updater.showBanner) UpdateBar { updatePopup = true }
-                Spacer(Modifier.fillMaxWidth().weight(1f).onGloballyPositioned { c ->
+                Box(Modifier.fillMaxWidth().weight(1f).onGloballyPositioned { c ->
                     stageY = c.positionInRoot().y + c.size.height / 2f
-                })
+                }) {
+                    if (r == Route.Home && Qr.hosting) {
+                        QrDisplayOverlay(Modifier.align(Alignment.Center))
+                    } else if (r == Route.Home) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            QrCircleButton(
+                                tint = Color(0xFF00E676),
+                                label = "Receive",
+                                onClick = { Qr.startHosting(LocalContext.current.applicationContext) },
+                            ) { QrIcon(Color(0xFF00E676), Modifier.size(22.dp)) }
+                            QrCircleButton(
+                                tint = Color(0xFFB47CFF),
+                                label = "Scan QR",
+                                onClick = { Qr.scanning = true },
+                            ) { ScanFrameIcon(Color(0xFFB47CFF), Modifier.size(22.dp)) }
+                        }
+                    }
+                }
                 AnimatedContent(
                     targetState = r,
                     contentKey = { it::class },
@@ -330,6 +367,17 @@ fun DriftUi() {
                 Box(Modifier.backPeek(updatePeek)) { UpdateSheet { updatePopup = false } }
             }
             NoticeCard()
+            if (Qr.scanning) {
+                QrScannerOverlay(
+                    onScanned = { text ->
+                        val ctx = view.context.applicationContext
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            Qr.onScanned(ctx, text)
+                        }
+                    },
+                    onClose = { Qr.scanning = false },
+                )
+            }
         }
     }
 }
@@ -1735,6 +1783,156 @@ private fun TrustedRenameDialog(device: TrustedDevice, onDismiss: () -> Unit) {
                 Pill("Cancel", modifier = Modifier.weight(1f)) { onDismiss() }
                 Pill("Save", primary = true, modifier = Modifier.weight(1f)) { Drift.setTrustedAlias(device.id, text); onDismiss() }
             }
+        }
+    }
+}
+
+
+// ------------------------------------------------------------------ QR
+
+@Composable
+private fun QrCircleButton(tint: Color, label: String, onClick: () -> Unit, icon: @Composable () -> Unit) {
+    val p = LocalPal.current
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(
+            Modifier.size(56.dp).clip(RoundedCornerShape(50))
+                .background(tint.copy(alpha = 0.14f))
+                .border(2.dp, tint, RoundedCornerShape(50))
+                .clickable(onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) { icon() }
+        T(label, 11.sp, p.g1, weight = 500, maxLines = 1)
+    }
+}
+
+@Composable
+private fun QrIcon(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val s = size.minDimension
+        val dot = s * 0.16f
+        // 3 position-marker squares
+        drawRect(color, Offset(s * 0.08f, s * 0.08f), androidx.compose.ui.geometry.Size(dot * 1.5f, dot * 1.5f))
+        drawRect(color, Offset(s * 0.62f, s * 0.08f), androidx.compose.ui.geometry.Size(dot * 1.5f, dot * 1.5f))
+        drawRect(color, Offset(s * 0.08f, s * 0.62f), androidx.compose.ui.geometry.Size(dot * 1.5f, dot * 1.5f))
+        // small data modules
+        drawRect(color, Offset(s * 0.7f, s * 0.7f), androidx.compose.ui.geometry.Size(dot * 0.7f, dot * 0.7f))
+        drawRect(color, Offset(s * 0.55f, s * 0.7f), androidx.compose.ui.geometry.Size(dot * 0.5f, dot * 0.5f))
+        drawRect(color, Offset(s * 0.7f, s * 0.55f), androidx.compose.ui.geometry.Size(dot * 0.5f, dot * 0.5f))
+        drawRect(color, Offset(s * 0.42f, s * 0.42f), androidx.compose.ui.geometry.Size(dot * 0.7f, dot * 0.7f))
+    }
+}
+
+@Composable
+private fun ScanFrameIcon(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val s = size.minDimension
+        val c = s * 0.18f
+        val arm = s * 0.24f
+        val w = s * 0.1f
+        drawLine(color, Offset(c, c), Offset(c + arm, c), w, StrokeCap.Round)
+        drawLine(color, Offset(c, c), Offset(c, c + arm), w, StrokeCap.Round)
+        drawLine(color, Offset(s - c, c), Offset(s - c - arm, c), w, StrokeCap.Round)
+        drawLine(color, Offset(s - c, c), Offset(s - c, c + arm), w, StrokeCap.Round)
+        drawLine(color, Offset(c, s - c), Offset(c + arm, s - c), w, StrokeCap.Round)
+        drawLine(color, Offset(c, s - c), Offset(c, s - c - arm), w, StrokeCap.Round)
+        drawLine(color, Offset(s - c, s - c), Offset(s - c - arm, s - c), w, StrokeCap.Round)
+        drawLine(color, Offset(s - c, s - c), Offset(s - c, s - c - arm), w, StrokeCap.Round)
+        // scan line in middle
+        drawLine(color.copy(alpha = 0.6f), Offset(s * 0.28f, s * 0.5f), Offset(s * 0.72f, s * 0.5f), w * 0.6f, StrokeCap.Round)
+    }
+}
+
+@Composable
+private fun QrDisplayOverlay(modifier: Modifier = Modifier) {
+    val p = LocalPal.current
+    val ctx = LocalContext.current
+    val payload = Qr.payload
+    Column(
+        modifier.padding(horizontal = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (payload != null) {
+            val bmp = remember(payload) { Qr.generateQrBitmap(Qr.encode(payload), 512) }
+            Box(
+                Modifier.clip(RoundedCornerShape(16.dp)).background(Color.White).padding(14.dp),
+            ) {
+                if (bmp != null) Image(bmp, contentDescription = "QR code", modifier = Modifier.size(220.dp))
+                else T("QR unavailable", 13.sp, Color.Black)
+            }
+            T(payload.name, 15.sp, p.fg, weight = 600, maxLines = 1)
+            T("Scan this on the other device", 12.sp, p.g1, maxLines = 1)
+        } else {
+            Box(Modifier.size(220.dp), contentAlignment = Alignment.Center) {
+                androidx.compose.material3.CircularProgressIndicator(color = p.fg, strokeWidth = 2.dp, modifier = Modifier.size(40.dp))
+            }
+            T("Starting receiver…", 13.sp, p.g1, maxLines = 1)
+        }
+        Pill("Close", false, tight = true) { Qr.stopHosting(ctx.applicationContext) }
+    }
+}
+
+@Composable
+private fun QrScannerOverlay(onScanned: (String) -> Unit, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    var hasPermission by remember {
+        mutableStateOf(ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED)
+    }
+    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        hasPermission = granted
+        if (!granted) {
+            Drift.notice = Notice("Camera permission needed", "Allow camera access to scan QR codes.", lasting = false)
+            onClose()
+        }
+    }
+    LaunchedEffect(Unit) {
+        if (!hasPermission) permLauncher.launch(Manifest.permission.CAMERA)
+    }
+
+    val lifecycle = (ctx as? androidx.activity.ComponentActivity)?.lifecycle
+    val analysisExecutor = remember { java.util.concurrent.Executors.newSingleThreadExecutor() }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { analysisExecutor.shutdown() }
+    }
+
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        if (hasPermission && lifecycle != null) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { c ->
+                    val previewView = PreviewView(c)
+                    val providerFuture = ProcessCameraProvider.getInstance(c)
+                    providerFuture.addListener({
+                        val provider = providerFuture.get()
+                        val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
+                        val analysis = ImageAnalysis.Builder()
+                            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                            .build()
+                        analysis.setAnalyzer(analysisExecutor, QrAnalyzer { text -> onScanned(text) })
+                        runCatching {
+                            provider.unbindAll()
+                            provider.bindToLifecycle(lifecycle, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+                        }
+                    }, ContextCompat.getMainExecutor(c))
+                    previewView
+                },
+            )
+        } else {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                T("Waiting for camera permission…", 14.sp, Color.White)
+            }
+        }
+        // Top bar (close)
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp).align(Alignment.TopStart),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            T("←  Scan QR", 16.sp, Color.White, weight = 600,
+                modifier = Modifier.clip(RoundedCornerShape(50)).clickable { onClose() }.padding(8.dp))
+        }
+        // Hint at bottom
+        Box(Modifier.fillMaxWidth().padding(bottom = 48.dp).align(Alignment.BottomCenter), contentAlignment = Alignment.Center) {
+            T("Point at the receiver's QR code", 13.sp, Color.White.copy(alpha = 0.85f), maxLines = 1)
         }
     }
 }
