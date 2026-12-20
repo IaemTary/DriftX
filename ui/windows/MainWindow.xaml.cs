@@ -71,6 +71,7 @@ public sealed partial class MainWindow : Window
         public long SlowSinceMs;         // on a fast link: since when it has been slow (0 = it isn't)
         public bool WarnedWeak;
         public bool Warned24, WarnedCoChannel;
+        public bool Warned24, WarnedCoChannel;
         public bool IsLink => TextKind == "url" && TextBody is { } u && (u.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || u.StartsWith("https://", StringComparison.OrdinalIgnoreCase));
         public long EndedMs;
         public double P => Total > 0 ? Math.Clamp((double)Done / Total, 0, 1) : 0;
@@ -298,6 +299,11 @@ public sealed partial class MainWindow : Window
             case "medium" when Find(e.Share) is { } t:
                 t.Medium = e.Medium ?? t.Medium;
                 if (e.SetupMs > 0) t.SetupMs = e.SetupMs;
+                if (t.Medium is "direct" or "hotspot" or "phone_hosted")
+                {
+                    var target = t;
+                    Once(1500, () => CheckWindowsLink(target));
+                }
                 if (t.Medium is "direct" or "hotspot" or "phone_hosted")
                 {
                     var target = t;
