@@ -329,15 +329,13 @@ fun DriftUi() {
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             QrCircleButton(
-                                tint = Color(0xFF00E676),
                                 label = "Receive",
                                 onClick = { Qr.startHosting(LocalContext.current.applicationContext) },
-                            ) { QrIcon(Color(0xFF00E676), Modifier.size(22.dp)) }
+                            ) { color -> QrIcon(color, Modifier.size(22.dp)) }
                             QrCircleButton(
-                                tint = Color(0xFFB47CFF),
                                 label = "Scan QR",
                                 onClick = { Qr.scanning = true },
-                            ) { ScanFrameIcon(Color(0xFFB47CFF), Modifier.size(22.dp)) }
+                            ) { color -> ScanFrameIcon(color, Modifier.size(22.dp)) }
                         }
                     }
                 }
@@ -1791,16 +1789,16 @@ private fun TrustedRenameDialog(device: TrustedDevice, onDismiss: () -> Unit) {
 // ------------------------------------------------------------------ QR
 
 @Composable
-private fun QrCircleButton(tint: Color, label: String, onClick: () -> Unit, icon: @Composable () -> Unit) {
+private fun QrCircleButton(label: String, onClick: () -> Unit, icon: @Composable (Color) -> Unit) {
     val p = LocalPal.current
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(
             Modifier.size(56.dp).clip(RoundedCornerShape(50))
-                .background(tint.copy(alpha = 0.14f))
-                .border(2.dp, tint, RoundedCornerShape(50))
+                .background(p.fg.copy(alpha = 0.06f))
+                .border(1.dp, p.g2, RoundedCornerShape(50))
                 .clickable(onClick = onClick),
             contentAlignment = Alignment.Center,
-        ) { icon() }
+        ) { icon(p.fg) }
         T(label, 11.sp, p.g1, weight = 500, maxLines = 1)
     }
 }
@@ -1809,16 +1807,22 @@ private fun QrCircleButton(tint: Color, label: String, onClick: () -> Unit, icon
 private fun QrIcon(color: Color, modifier: Modifier = Modifier) {
     Canvas(modifier) {
         val s = size.minDimension
-        val dot = s * 0.16f
-        // 3 position-marker squares
-        drawRect(color, Offset(s * 0.08f, s * 0.08f), androidx.compose.ui.geometry.Size(dot * 1.5f, dot * 1.5f))
-        drawRect(color, Offset(s * 0.62f, s * 0.08f), androidx.compose.ui.geometry.Size(dot * 1.5f, dot * 1.5f))
-        drawRect(color, Offset(s * 0.08f, s * 0.62f), androidx.compose.ui.geometry.Size(dot * 1.5f, dot * 1.5f))
-        // small data modules
-        drawRect(color, Offset(s * 0.7f, s * 0.7f), androidx.compose.ui.geometry.Size(dot * 0.7f, dot * 0.7f))
-        drawRect(color, Offset(s * 0.55f, s * 0.7f), androidx.compose.ui.geometry.Size(dot * 0.5f, dot * 0.5f))
-        drawRect(color, Offset(s * 0.7f, s * 0.55f), androidx.compose.ui.geometry.Size(dot * 0.5f, dot * 0.5f))
-        drawRect(color, Offset(s * 0.42f, s * 0.42f), androidx.compose.ui.geometry.Size(dot * 0.7f, dot * 0.7f))
+        val stroke = s * 0.085f
+        fun finder(x: Float, y: Float) {
+            val sz = s * 0.30f
+            drawRect(color, Offset(x, y), androidx.compose.ui.geometry.Size(sz, sz), style = Stroke(stroke))
+            drawRect(color, Offset(x + sz * 0.31f, y + sz * 0.31f), androidx.compose.ui.geometry.Size(sz * 0.38f, sz * 0.38f))
+        }
+        finder(s * 0.04f, s * 0.04f)
+        finder(s * 0.66f, s * 0.04f)
+        finder(s * 0.04f, s * 0.66f)
+        val dot = s * 0.09f
+        drawRect(color, Offset(s * 0.42f, s * 0.42f), androidx.compose.ui.geometry.Size(dot, dot))
+        drawRect(color, Offset(s * 0.57f, s * 0.42f), androidx.compose.ui.geometry.Size(dot, dot))
+        drawRect(color, Offset(s * 0.42f, s * 0.57f), androidx.compose.ui.geometry.Size(dot, dot))
+        drawRect(color, Offset(s * 0.72f, s * 0.57f), androidx.compose.ui.geometry.Size(dot, dot))
+        drawRect(color, Offset(s * 0.57f, s * 0.72f), androidx.compose.ui.geometry.Size(dot, dot))
+        drawRect(color, Offset(s * 0.72f, s * 0.72f), androidx.compose.ui.geometry.Size(dot, dot))
     }
 }
 
@@ -1826,9 +1830,10 @@ private fun QrIcon(color: Color, modifier: Modifier = Modifier) {
 private fun ScanFrameIcon(color: Color, modifier: Modifier = Modifier) {
     Canvas(modifier) {
         val s = size.minDimension
-        val c = s * 0.18f
-        val arm = s * 0.24f
-        val w = s * 0.1f
+        val c = s * 0.10f
+        val arm = s * 0.26f
+        val w = s * 0.095f
+        // four corner brackets
         drawLine(color, Offset(c, c), Offset(c + arm, c), w, StrokeCap.Round)
         drawLine(color, Offset(c, c), Offset(c, c + arm), w, StrokeCap.Round)
         drawLine(color, Offset(s - c, c), Offset(s - c - arm, c), w, StrokeCap.Round)
@@ -1837,8 +1842,8 @@ private fun ScanFrameIcon(color: Color, modifier: Modifier = Modifier) {
         drawLine(color, Offset(c, s - c), Offset(c, s - c - arm), w, StrokeCap.Round)
         drawLine(color, Offset(s - c, s - c), Offset(s - c - arm, s - c), w, StrokeCap.Round)
         drawLine(color, Offset(s - c, s - c), Offset(s - c, s - c - arm), w, StrokeCap.Round)
-        // scan line in middle
-        drawLine(color.copy(alpha = 0.6f), Offset(s * 0.28f, s * 0.5f), Offset(s * 0.72f, s * 0.5f), w * 0.6f, StrokeCap.Round)
+        // horizontal scan line
+        drawLine(color.copy(alpha = 0.75f), Offset(s * 0.26f, s * 0.5f), Offset(s * 0.74f, s * 0.5f), w * 0.7f, StrokeCap.Round)
     }
 }
 
