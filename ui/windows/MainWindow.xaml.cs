@@ -70,6 +70,7 @@ public sealed partial class MainWindow : Window
         public bool WarnedSlow;
         public long SlowSinceMs;         // on a fast link: since when it has been slow (0 = it isn't)
         public bool WarnedWeak;
+        public bool Warned24, WarnedCoChannel;
         public bool IsLink => TextKind == "url" && TextBody is { } u && (u.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || u.StartsWith("https://", StringComparison.OrdinalIgnoreCase));
         public long EndedMs;
         public double P => Total > 0 ? Math.Clamp((double)Done / Total, 0, 1) : 0;
@@ -297,6 +298,11 @@ public sealed partial class MainWindow : Window
             case "medium" when Find(e.Share) is { } t:
                 t.Medium = e.Medium ?? t.Medium;
                 if (e.SetupMs > 0) t.SetupMs = e.SetupMs;
+                if (t.Medium is "direct" or "hotspot" or "phone_hosted")
+                {
+                    var target = t;
+                    Once(1500, () => CheckWindowsLink(target));
+                }
                 if (t.Medium == "bluetooth" && t.Size >= 20_000_000 && !t.WarnedSlow)
                 {
                     t.WarnedSlow = true;
@@ -780,6 +786,70 @@ public sealed partial class MainWindow : Window
     }
 
     private static string Rate(double bps) => bps >= 10e6 ? $"{bps / 1e6:0} MB/s" : $"{bps / 1e6:0.0} MB/s";
+
+    /// Reads the Wi-Fi Direct adapter band and whether a normal Wi-Fi link is also up
+    /// (netsh wlan show interfaces — same source as RunBlitz). Best-effort: some drivers don't
+    /// expose band/channel for the virtual adapter, in which case no notice is shown.
+    private void CheckWindowsLink(Transfer t)
+    {
+        if (t.State != TState.Xfer || t.Medium is not ("direct" or "hotspot" or "phone_hosted")) return;
+        try
+        {
+            var o = Netsh("wlan show interfaces");
+            var blocks = o.Replace("\r\n", "\n").Split("\n\n", StringSplitOptions.RemoveEmptyEntries);
+            var virtualConnected = false;
+            var virtual24 = false;
+            var wifiConnected = false;
+            string? wifiSsid = null;
+            foreach (var raw in blocks)
+            {
+                string? desc = null, state = null, ssid = null, band = null, channel = null, name = null;
+                foreach (var line in raw.Split('\n'))
+                {
+                    var idx = line.IndexOf(':');
+                    if (idx < 0) continue;
+                    var key = line[..idx].Trim();
+                    var val = line[(idx + 1)..].Trim();
+                    if (key.Equals("Name", StringComparison.OrdinalIgnoreCase)) name = val;
+                    else if (key.Equals("Description", StringComparison.OrdinalIgnoreCase)) desc = val;
+                    else if (key.Equals("State", StringComparison.OrdinalIgnoreCase)) state = val;
+                    else if (key.Equals("SSID", StringComparison.OrdinalIgnoreCase)) ssid = val;
+                    else if (key.Equals("Band", StringComparison.OrdinalIgnoreCase)) band = val;
+                    else if (key.Equals("Channel", StringComparison.OrdinalIgnoreCase)) channel = val;
+                }
+                if (string.IsNullOrEmpty(desc) || !(state?.Contains("connected", StringComparison.OrdinalIgnoreCase) ?? false)) continue;
+                var isVirtual = desc.Contains("Wi-Fi Direct", StringComparison.OrdinalIgnoreCase)
+                                || desc.Contains("Virtual", StringComparison.OrdinalIgnoreCase)
+                                || (name?.StartsWith("Local Area Connection", StringComparison.OrdinalIgnoreCase) ?? false)
+                                || (ssid?.StartsWith("DIRECT-", StringComparison.OrdinalIgnoreCase) ?? false);
+                if (isVirtual)
+                {
+                    virtualConnected = true;
+                    var is24 = !string.IsNullOrEmpty(band) && band.Contains("2.4", StringComparison.OrdinalIgnoreCase);
+                    if (!is24 && int.TryParse(channel, out var ch)) is24 = ch <= 14;
+                    if (is24) virtual24 = true;
+                }
+                else if (!string.IsNullOrEmpty(ssid))
+                {
+                    wifiConnected = true;
+                    wifiSsid = ssid;
+                }
+            }
+            if (virtual24 && !t.Warned24)
+            {
+                t.Warned24 = true;
+                ShowNotice("Wi-Fi Direct on 2.4 GHz", "5 GHz is much faster. If speed is low, try again.", 8000);
+            }
+            if (virtualConnected && wifiConnected && !t.WarnedCoChannel)
+            {
+                t.WarnedCoChannel = true;
+                ShowNotice("PC is on Wi-Fi and Wi-Fi Direct",
+                    $"Both share the radio, so speed may be halved. Disconnect from {wifiSsid ?? "your Wi-Fi network"} for full speed.",
+                    0, ("Wi-Fi settings", () => Launch("ms-settings:network-wifi")));
+            }
+        }
+        catch { }
+    }
 
     /// A transfer still on Bluetooth 35 s after it started moving (and big enough to matter): say why,
     /// once. From here we can't see the phone's Wi-Fi or hotspot, so name both likely causes.
