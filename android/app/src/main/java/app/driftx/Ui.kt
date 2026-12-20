@@ -102,6 +102,12 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -324,10 +330,11 @@ fun DriftUi() {
                     if (r == Route.Home && Qr.hosting) {
                         QrDisplayOverlay(Modifier.align(Alignment.Center))
                     } else if (r == Route.Home) {
+                        // just above the device name, where a thumb reaches
                         Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 24.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
+                            Modifier.align(Alignment.BottomCenter).padding(bottom = 36.dp),
+                            horizontalArrangement = Arrangement.spacedBy(28.dp),
+                            verticalAlignment = Alignment.Top,
                         ) {
                             QrCircleButton(
                                 label = "Receive",
@@ -1928,9 +1935,10 @@ private fun QrScannerOverlay(onScanned: (String) -> Unit, onClose: () -> Unit) {
                 T("Waiting for camera permission…", 14.sp, Color.White)
             }
         }
+        if (hasPermission) ScanFrame(Modifier.fillMaxSize())
         // Top bar (close)
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp).align(Alignment.TopStart),
+            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp, vertical = 14.dp).align(Alignment.TopStart),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             T("←  Scan QR", 16.sp, Color.White, weight = 600,
@@ -1940,5 +1948,28 @@ private fun QrScannerOverlay(onScanned: (String) -> Unit, onClose: () -> Unit) {
         Box(Modifier.fillMaxWidth().padding(bottom = 48.dp).align(Alignment.BottomCenter), contentAlignment = Alignment.Center) {
             T("Point at the receiver's QR code", 13.sp, Color.White.copy(alpha = 0.85f), maxLines = 1)
         }
+    }
+}
+
+
+/** A square to aim the camera with: everything outside it is dimmed and the corners are marked. */
+@Composable
+private fun ScanFrame(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val side = minOf(size.width, size.height) * 0.62f
+        val left = (size.width - side) / 2f
+        val top = (size.height - side) / 2f - size.height * 0.04f
+        val hole = Path().apply { addRoundRect(RoundRect(left, top, left + side, top + side, CornerRadius(10.dp.toPx()))) }
+        clipPath(hole, clipOp = ClipOp.Difference) { drawRect(Color.Black.copy(alpha = 0.55f)) }
+        val arm = side * 0.16f
+        val sw = 4.dp.toPx()
+        fun corner(x: Float, y: Float, dx: Float, dy: Float) {
+            drawLine(Color.White, Offset(x, y), Offset(x + dx * arm, y), sw, StrokeCap.Round)
+            drawLine(Color.White, Offset(x, y), Offset(x, y + dy * arm), sw, StrokeCap.Round)
+        }
+        corner(left, top, 1f, 1f)
+        corner(left + side, top, -1f, 1f)
+        corner(left, top + side, 1f, -1f)
+        corner(left + side, top + side, -1f, -1f)
     }
 }
