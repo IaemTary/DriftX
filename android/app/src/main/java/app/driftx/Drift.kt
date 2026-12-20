@@ -70,6 +70,13 @@ class Transfer(
     val saved = mutableStateListOf<String>()
     val savedUris = mutableStateListOf<Uri>()
     val savedPaths = mutableStateListOf<String>()
+    var savedCount = 0
+    init {
+        repeat(files.size) {
+            savedPaths.add("")
+            savedUris.add(Uri.EMPTY)
+        }
+    }
     val progress get() = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f
 
     /** The title inside a sentence ("wants to share a link"); file names keep their case. */
@@ -426,9 +433,8 @@ object Drift {
             while (d != null && d != downloadDir && d.delete()) d = d.parentFile
             finalPath
         }.onSuccess { finalPath ->
-            MediaScannerConnection.scanFile(app, arrayOf(finalPath), null) { _, uri ->
-                main.post { done(uri, finalPath) }
-            }
+            runCatching { MediaScannerConnection.scanFile(app, arrayOf(finalPath), null, null) }
+            main.post { done(null, finalPath) }
         }.onFailure {
             main.post { done(null, null) }
         }
@@ -797,7 +803,7 @@ object Drift {
             }
             val direct2 = File(root, base)
             if (direct2.isFile) return direct2.absolutePath
-            walk(root, 3)?.let { return it.absolutePath }
+            walk(root, 6)?.let { return it.absolutePath }
         }
         return null
     }
@@ -1064,24 +1070,19 @@ object Drift {
                 val path = e.optString("path")
                 val t = find(share)
                 t?.saved?.add(path)
+                val idx = t?.savedCount ?: 0
+                if (t != null) t.savedCount = idx + 1
                 val tree = saveTree
                 val preset = savePreset
                 if (tree != null) {
                     savingFiles++
                     VisibleService.transferChanged()
                     moveToTree(tree, path) { doc ->
-                        if (doc != null) {
-                            t?.savedUris?.add(doc)
-                            t?.savedPaths?.add("")
-                            t?.let { History.updateSaved(it) }
-                        } else {
-                            MediaScannerConnection.scanFile(app, arrayOf(path), null) { _, uri ->
-                                if (t != null) main.post {
-                                    t.savedUris += (uri ?: Uri.EMPTY)
-                                    t.savedPaths += path
-                                    History.updateSaved(t)
-                                }
-                            }
+                        if (t != null) {
+                            val safeIdx = idx.coerceIn(0, (t.files.size - 1).coerceAtLeast(0))
+                            if (safeIdx < t.savedUris.size) t.savedUris[safeIdx] = doc ?: Uri.EMPTY
+                            if (safeIdx < t.savedPaths.size) t.savedPaths[safeIdx] = if (doc != null) "" else path
+                            History.updateSaved(t)
                         }
                         savingFiles--
                         VisibleService.transferChanged()
@@ -1092,8 +1093,9 @@ object Drift {
                     VisibleService.transferChanged()
                     moveToPreset(preset, path, categorize) { uri, finalPath ->
                         if (t != null) {
-                            t.savedUris += (uri ?: Uri.EMPTY)
-                            t.savedPaths += (finalPath ?: path)
+                            val safeIdx = idx.coerceIn(0, (t.files.size - 1).coerceAtLeast(0))
+                            if (safeIdx < t.savedUris.size) t.savedUris[safeIdx] = uri ?: Uri.EMPTY
+                            if (safeIdx < t.savedPaths.size) t.savedPaths[safeIdx] = finalPath ?: path
                             History.updateSaved(t)
                         }
                         savingFiles--

@@ -1406,7 +1406,6 @@ private fun FileResults(t: Transfer) {
     val ctx = LocalContext.current
     val res = t.results()
     T("${res.count { it == FileResult.OK }} of ${t.files.size} ${if (t.incoming) "received" else "sent"}", 13.sp, p.fg, weight = 500)
-    var okIdx = 0
     Column(Modifier.heightIn(max = 200.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
         t.files.forEachIndexed { i, f ->
             val r = res.getOrElse(i) { FileResult.NOT_SENT }
@@ -1417,9 +1416,8 @@ private fun FileResults(t: Transfer) {
                 else -> if (t.incoming) " · not received" else " · not sent"
             }
             val uri = if (t.incoming && r == FileResult.OK) {
-                val u = t.savedUris.getOrNull(okIdx)?.takeIf { it != Uri.EMPTY }
-                    ?: t.savedPaths.getOrNull(okIdx)?.let { fileUriFor(ctx, it) }
-                okIdx++
+                val u = t.savedUris.getOrNull(i)?.takeIf { it != Uri.EMPTY }
+                    ?: t.savedPaths.getOrNull(i)?.takeIf { it.isNotBlank() }?.let { fileUriFor(ctx, it) }
                 u
             } else null
             T(

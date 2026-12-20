@@ -371,7 +371,10 @@ public sealed class FieldRenderer : IStageRenderer
     public void Draw(CanvasDrawingSession ds, ICanvasResourceCreatorWithDpi rc, StageModel m, Palette c, double dt)
     {
         Layout(m);
-        double cx = m.Cx, cy = m.Cy, T = m.T;
+        // Snap to the dot grid so the vertical pulse column actually lands on a dot (fixes missing stripline).
+        double cx = _ox + Math.Round((m.Cx - _ox) / Sp) * Sp;
+        double cy = _oy + Math.Round((m.Cy - _oy) / Sp) * Sp;
+        double T = m.T;
         ds.Clear(c.Paper);
         var p = Clamp(m.P.X);
         var (ro, ri) = StageModel.RingGeo(p, 4);

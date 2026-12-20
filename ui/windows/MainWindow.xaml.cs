@@ -1321,14 +1321,13 @@ public sealed partial class MainWindow : Window
     /// Settings shows its list, or one of its cards ("trusted").
     private string _settingsPage = "main";
     private readonly Dictionary<Transfer, TextBlock> _activityStatus = new();
+    private ulong _activityOpenShare;
 
     private void RenderSheet()
     {
         if (_route == Route.Activity)
         {
-            // the sheet's name leads the signature: an empty Activity must never look "unchanged"
-            // (it used to leave Settings on screen when nothing had been transferred yet)
-            var sig = "activity|" + string.Join("|", _transfers.Select(t => $"{t.GetHashCode()}:{t.State}"));
+            var sig = "activity|" + _activityOpenShare + "|" + string.Join("|", _transfers.Select(t => $"{t.GetHashCode()}:{t.State}:{t.SavedPaths.Count}"));
             if (sig == _sheetSig)
             {
                 foreach (var (t, tb) in _activityStatus) tb.Text = Status(t);
@@ -1354,12 +1353,56 @@ public sealed partial class MainWindow : Window
                     if (target.State == TState.Xfer) Go(Route.Transfer, target);
                     else if (target.State == TState.Request) Go(Route.Request, target);
                     else if (target.State is TState.Waiting or TState.Connecting) Go(Route.Waiting, target);
-                    else if (target.SavedPath != null) Launch(target.SavedPath);
+                    else if (target.Incoming && target.SavedPaths.Count > 0)
+                    {
+                        _activityOpenShare = _activityOpenShare == target.Share ? 0 : target.Share;
+                        _sheetSig = "";
+                        RenderSheet();
+                    }
                 };
                 SheetBody.Children.Add(row);
+                if (t.Incoming && _activityOpenShare == t.Share && t.SavedPaths.Count > 0)
+                {
+                    var detail = new StackPanel { Spacing = 4, Margin = new Thickness(14, 2, 14, 8) };
+                    foreach (var sp in t.SavedPaths)
+                    {
+                        var filePath = sp;
+                        var fname = System.IO.Path.GetFileName(sp);
+                        if (string.IsNullOrEmpty(fname)) fname = sp;
+                        var fb = new Button
+                        {
+                            Style = Bare,
+                            Content = fname,
+                            FontSize = 12,
+                            Padding = new Thickness(10, 6, 10, 6),
+                            CornerRadius = new CornerRadius(10),
+                            Foreground = Brush(D.Fg),
+                            FontFamily = (FontFamily)Application.Current.Resources["DriftText"],
+                            HorizontalAlignment = HorizontalAlignment.Stretch,
+                            HorizontalContentAlignment = HorizontalAlignment.Left,
+                        };
+                        fb.Click += (_, _) => Launch(filePath);
+                        detail.Children.Add(fb);
+                    }
+                    var firstPath = t.SavedPaths[0];
+                    var folderBtn = new Button
+                    {
+                        Style = Bare,
+                        Content = "Open folder",
+                        FontSize = 12,
+                        Padding = new Thickness(10, 6, 10, 6),
+                        CornerRadius = new CornerRadius(10),
+                        Foreground = Brush(D.Grey1),
+                        FontFamily = (FontFamily)Application.Current.Resources["DriftText"],
+                        HorizontalAlignment = HorizontalAlignment.Left,
+                    };
+                    folderBtn.Click += (_, _) => Launch("explorer.exe", $"/select,\"{firstPath}\"");
+                    detail.Children.Add(folderBtn);
+                    SheetBody.Children.Add(detail);
+                }
             }
         }
-        else if (_route == Route.Settings && _settingsPage == "trusted")
+        else if (_route == Route.Settings && _settingsPage == "trusted")        else if (_route == Route.Settings && _settingsPage == "trusted")
         {
             // Trusted devices open as their own card, so the settings list never grows with them.
             SheetBody.Children.Clear();

@@ -70,17 +70,15 @@ object History {
         main.post {
             if (!seen.add(t.share)) return@post
             val res = t.results()
-            var savedIdx = 0
             val files = t.files.mapIndexed { i, f ->
                 val r = res.getOrElse(i) { FileResult.NOT_SENT }
                 var path: String? = null
                 var uri: String? = null
                 if (t.incoming && r == FileResult.OK) {
-                    val p = t.savedPaths.getOrNull(savedIdx)
-                    val u = t.savedUris.getOrNull(savedIdx)
+                    val p = t.savedPaths.getOrNull(i)
+                    val u = t.savedUris.getOrNull(i)
                     if (!p.isNullOrBlank()) path = p
                     if (u != null && u != Uri.EMPTY) uri = u.toString()
-                    savedIdx++
                 }
                 HistoryFile(f.name, f.size, r, path, uri)
             }
@@ -100,17 +98,15 @@ object History {
             if (idx < 0) return@post
             val item = items[idx]
             val res = t.results()
-            var savedIdx = 0
             val files = t.files.mapIndexed { i, f ->
                 val r = res.getOrElse(i) { FileResult.NOT_SENT }
                 var path: String? = null
                 var uri: String? = null
                 if (t.incoming && r == FileResult.OK) {
-                    val p = t.savedPaths.getOrNull(savedIdx)
-                    val u = t.savedUris.getOrNull(savedIdx)
+                    val p = t.savedPaths.getOrNull(i)
+                    val u = t.savedUris.getOrNull(i)
                     if (!p.isNullOrBlank()) path = p
                     if (u != null && u != Uri.EMPTY) uri = u.toString()
-                    savedIdx++
                 }
                 val old = item.files.getOrNull(i)
                 HistoryFile(f.name, f.size, r, path ?: old?.path, uri ?: old?.uri)
