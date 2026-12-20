@@ -383,10 +383,7 @@ async fn run(mut cfg: drift_app::Config, mut cmds: mpsc::UnboundedReceiver<Cmd>,
                     if sh.host.lock().unwrap().is_some() {
                         continue;
                     }
-                    let Some(plat) = drift_app::platform() else {
-                        sh.emit.send(json!({ "t": "warning", "text": "QR receiving unavailable", "detail": "Wi-Fi Direct isn't available on this device." }));
-                        continue;
-                    };
+                    let plat = drift_app::platform();
                     let sh2 = sh.clone();
                     tokio::spawn(async move {
                         match plat.host_group().await {
