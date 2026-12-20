@@ -746,19 +746,6 @@ private fun SettingsSheet(close: () -> Unit, onPage: (Boolean) -> Unit) {
         }
         if (page == "main") {
             NameSetting()
-            // the same three choices as the desktop, side by side
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                T("Visible to", 13.sp, p.g1)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for ((label, v) in listOf("10 min" to Visibility.TenMinutes, "Always" to Visibility.Always, "Hidden" to Visibility.Hidden))
-                        Pill(label, primary = Drift.visibility == v, modifier = Modifier.weight(1f), tight = true) { Drift.show(v) }
-                }
-                T(when (Drift.visibility) {
-                    Visibility.TenMinutes -> "Everyone nearby, for 10 minutes."
-                    Visibility.Always -> "Everyone nearby, while DriftX is open."
-                    Visibility.Hidden -> "Nobody. You can still send."
-                }, 12.sp, p.g1)
-            }
             Setting("Saving to", Drift.saveLabel, null, chevron = true) { savingFolderOpen = true }
             if (!Drift.allFilesAccess) {
                 Setting("Storage access", "Allow root DriftX", "Lets DriftX save directly to /storage/emulated/0/DriftX instead of Download/DriftX.", chevron = true) {
@@ -766,17 +753,17 @@ private fun SettingsSheet(close: () -> Unit, onPage: (Boolean) -> Unit) {
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                T("Look", 13.sp, p.g1)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (l in Look.entries) Pill(l.name, primary = Drift.look == l, modifier = Modifier.weight(1f), tight = true) { Drift.useLook(l) }
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 T("If file exists", 13.sp, p.g1)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for ((mode, label) in listOf("rename" to "Rename", "overwrite" to "Overwrite", "skip" to "Skip"))
                         Pill(label, primary = Drift.collisionMode == mode, modifier = Modifier.weight(1f), tight = true) { Drift.useCollisionMode(mode) }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                T("Look", 13.sp, p.g1)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (l in Look.entries) Pill(l.name, primary = Drift.look == l, modifier = Modifier.weight(1f), tight = true) { Drift.useLook(l) }
                 }
             }
             Setting("Link details", if (Drift.linkDetails) "On" else "Off", "Shows how each transfer travels: Bluetooth, Wi-Fi Direct or your network.") {

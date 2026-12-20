@@ -297,6 +297,11 @@ public sealed partial class MainWindow : Window
             case "medium" when Find(e.Share) is { } t:
                 t.Medium = e.Medium ?? t.Medium;
                 if (e.SetupMs > 0) t.SetupMs = e.SetupMs;
+                if (t.Medium == "bluetooth" && t.Size >= 20_000_000 && !t.WarnedSlow)
+                {
+                    t.WarnedSlow = true;
+                    ShowNotice("Using Bluetooth (slow)", "Wi-Fi Direct didn't connect. Cancel and retry after enabling Wi-Fi on both devices.", 0, ("Cancel", () => _core.Cancel(t.Share)));
+                }
                 break;
             case "progress" when Find(e.Share) is { } t:
                 t.Done = e.Done; t.Total = e.Total; t.Bps = e.Bps;
@@ -1425,12 +1430,7 @@ public sealed partial class MainWindow : Window
             name.LostFocus += (_, _) => Commit();
             name.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) { e.Handled = true; Commit(); } };
             SheetBody.Children.Add(Setting("Name", name, $"Phones see \"{_s.Name}\"."));
-            SheetBody.Children.Add(Setting("Visibility", Seg([("10 min", _everyone && !_s.AlwaysVisible), ("Always", _everyone && _s.AlwaysVisible), ("Hidden", !_everyone)], i =>
-            {
-                _s.AlwaysVisible = i == 1;
-                SaveSettings();
-                SetEveryone(i != 2);
-            }), _s.AlwaysVisible ? "Phones nearby can always find this PC." : null));
+
             const int MaxCustom = 4;
             static string ShortName(string path)
             {
@@ -1507,9 +1507,16 @@ public sealed partial class MainWindow : Window
             }
             saveStack.Children.Add(new TextBlock { Text = _s.Folder, FontSize = 12, Foreground = Brush(D.Grey1), TextWrapping = TextWrapping.Wrap, FontFamily = (FontFamily)Application.Current.Resources["DriftText"] });
             SheetBody.Children.Add(Setting("Save to", saveStack, null));
+
             SheetBody.Children.Add(Setting("If file exists", Seg([("Rename", _s.CollisionMode == "rename"), ("Overwrite", _s.CollisionMode == "overwrite"), ("Skip", _s.CollisionMode == "skip")], i => { _s.CollisionMode = i == 0 ? "rename" : i == 1 ? "overwrite" : "skip"; SaveSettings(); RenderSheet(); }), null));
             SheetBody.Children.Add(Setting("Look", Seg([("Ink", _s.Look == "ink"), ("Monolith", _s.Look == "mono"), ("Field", _s.Look == "field")], i => { SetLook(i switch { 1 => "mono", 2 => "field", _ => "ink" }); SaveSettings(); RenderSheet(); }), null));
             SheetBody.Children.Add(Setting("Link details", Toggle("Link details", _s.Details, v => { _s.Details = v; SaveSettings(); }), "Adds the link type and whether your Wi-Fi stayed on."));
+
+            Button? wfd = null;
+            wfd = Pill(_wfdResetting ? "Resetting…" : "Reset pairing", false, () => _ = ResetWifiDirect(wfd!));
+            wfd.IsEnabled = !_wfdResetting;
+            SheetBody.Children.Add(Setting("Wi-Fi Direct", wfd, "If a phone's direct link stops connecting. The phone asks once more next time."));
+
             var trusted = new Button
             {
                 Style = Bare, FontSize = 13, Padding = new Thickness(10, 4, 8, 5), CornerRadius = new CornerRadius(12),
@@ -1520,15 +1527,12 @@ public sealed partial class MainWindow : Window
             trusted.Click += (_, _) => { _settingsPage = "trusted"; RenderSheet(); };
             SheetBody.Children.Add(Setting("Trusted devices", trusted, null));
             SheetBody.Children.Add(Setting("Updates", Pill("Check for updates", false, () => _ = ManualCheckUpdates(), small: true), null));
+
             SheetBody.Children.Add(Setting("Open at sign-in", Toggle("Open at sign-in", _s.OpenAtSignIn, v => { _s.OpenAtSignIn = v; SaveSettings(); SetOpenAtSignIn(v); }), "Starts DriftX when you sign in to Windows."));
             Button? reset = null;
             reset = Pill(_btResetting ? "Restarting…" : "Restart Bluetooth", false, () => _ = ResetBluetooth(reset!));
             reset.IsEnabled = !_btResetting;
             SheetBody.Children.Add(Setting("Bluetooth", reset, "If a phone sees this PC but can't connect. Your other Bluetooth devices will reconnect."));
-            Button? wfd = null;
-            wfd = Pill(_wfdResetting ? "Resetting…" : "Reset pairing", false, () => _ = ResetWifiDirect(wfd!));
-            wfd.IsEnabled = !_wfdResetting;
-            SheetBody.Children.Add(Setting("Wi-Fi Direct", wfd, "If a phone's direct link stops connecting. The phone asks once more next time."));
             SheetBody.Children.Add(Setting("Keep in tray when closed", Toggle("Keep in tray when closed", _s.KeepInTray, v =>
             {
                 _s.KeepInTray = v;

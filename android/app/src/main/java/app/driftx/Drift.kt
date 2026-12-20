@@ -64,6 +64,8 @@ class Transfer(
     /** When it started moving, and whether we've said it's stuck on Bluetooth. */
     var movingSince = 0L
     var warnedSlow = false
+    var warnedBt = false
+    var warnedCoChannel = false
     /** On a fast link: since when it has been slow (0 = it isn't), and whether we said so. */
     var slowSince = 0L
     var warnedWeak = false
@@ -101,6 +103,7 @@ object Drift {
     private val main = Handler(Looper.getMainLooper())
     private lateinit var app: Context
     private var core: Core? = null
+    private var p2pFreq: Int? = null
     private var multicast: WifiManager.MulticastLock? = null
 
     var name by mutableStateOf("")
@@ -653,6 +656,26 @@ object Drift {
      * once, with the fix. Usually the phone's Wi-Fi is off (Wi-Fi Direct goes with it) or its hotspot
      * is on (this phone can't run a hotspot and a Wi-Fi Direct group at once).
      */
+    private fun checkMedium(t: Transfer) {
+        val m = t.medium ?: return
+        if (m == "bluetooth" && t.total >= 20_000_000L && !t.warnedBt) {
+            t.warnedBt = true
+            t.warnedSlow = true
+            notice = Notice("Using Bluetooth (slow)", "Wi-Fi Direct didn't connect. Cancel and retry after turning Wi-Fi on for both devices.", lasting = true, action = "Cancel" to { cancel(t) })
+            return
+        }
+        if ((m == "direct" || m == "phone_hosted") && !t.warnedCoChannel) {
+            val wifi = app.getSystemService(WifiManager::class.java)
+            @Suppress("DEPRECATION")
+            val info = runCatching { wifi?.connectionInfo }.getOrNull()
+            val onWifi = wifi?.isWifiEnabled == true && info != null && info.networkId != -1 && info.ssid != null && info.ssid != "<unknown ssid>"
+            if (onWifi) {
+                t.warnedCoChannel = true
+                notice = Notice("Phone is on Wi-Fi and Wi-Fi Direct", "Both share the radio, so speed may be halved. Disconnect from your Wi-Fi network for full speed.", lasting = true, action = "Wi-Fi settings" to { runCatching { app.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } })
+            }
+        }
+    }
+
     private fun checkStuckOnBluetooth(t: Transfer) {
         if (t.warnedSlow || t.state != TState.Xfer || t.total < 4_000_000) return
         if (t.medium != null && t.medium != "bluetooth") return
@@ -687,7 +710,7 @@ object Drift {
         val hotspot = m == "same_hotspot" || m == "hotspot" || hotspotOn()
         notice = Notice(
             "Slow link: you may be too far from ${t.peer}",
-            "Move the devices closer." + if (hotspot) " (On a hotspot, Wi-Fi 6 can slow it down too: set the hotspot to Wi-Fi 5.)" else "",
+            "Move the devices closer." + if (hotspot) " (On a hotspot, Wi-Fi 6 can slow it down too: set the hotspot to Wi-Fi 5.)" else "" + (if (p2pFreq != null && p2pFreq in 2400..2500) " Wi-Fi Direct is on 2.4 GHz; 5 GHz is faster." else ""),
             lasting = true,
             action = if (hotspot) "Hotspot" to {
                 notice = null
@@ -1003,8 +1026,12 @@ object Drift {
             "p2p_host" -> {
                 val req = e.getLong("req")
                 P2p.serve(app, req) { c, err ->
+                    p2pFreq = c?.frequency
                     cmd("p2p_hosted", "req" to req, "ssid" to c?.ssid, "password" to c?.password,
                         "device_name" to c?.deviceName, "frequency" to c?.frequency, "error" to err)
+                    if (err == null && c != null && c.frequency in 2400..2500 && notice == null) {
+                        notice = Notice("Wi-Fi Direct on 2.4 GHz", "5 GHz is faster. If speed is low, try again.", lasting = true)
+                    }
                 }
             }
             "p2p_unhost" -> P2p.unserve(app, e.getLong("req"))
@@ -1057,7 +1084,10 @@ object Drift {
                 VisibleService.transferChanged()
             }
             "accepted" -> find(share)?.let { it.state = TState.Xfer; VisibleService.transferChanged() }
-            "medium" -> find(share)?.medium = e.optString("medium")
+            "medium" -> find(share)?.let { t ->
+                t.medium = e.optString("medium")
+                checkMedium(t)
+            }
             "progress" -> find(share)?.let {
                 it.done = e.optLong("done"); it.total = maxOf(it.total, e.optLong("total")); it.bps = e.optDouble("bps", 0.0).toFloat()
                 if (it.state == TState.Waiting || it.state == TState.Request) it.state = TState.Xfer
