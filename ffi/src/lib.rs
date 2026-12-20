@@ -60,6 +60,8 @@ struct TextItem {
 enum Cmd {
     Visibility { everyone: bool },
     Scan { on: bool },
+    /// Start/stop hosting a Wi-Fi Direct group for QR receiving. Credentials are emitted as a `hosting` event.
+    QrHost { on: bool },
     Send {
         device: String,
         paths: Vec<String>,
@@ -284,6 +286,8 @@ struct Shared {
     /// Trusted Drift devices, and the device key each share's peer proved (for "Always accept").
     trust: Arc<Mutex<trust::Store>>,
     peer_keys: Arc<Mutex<HashMap<u64, (String, drift_core::trust::PeerKey, Option<[u8; 6]>)>>>,
+    /// A Wi-Fi Direct group hosted for QR receiving (dropping it closes the group / unhosts).
+    host: Arc<Mutex<Option<drift_net::upgrade::HostedGroup>>>,
 }
 
 impl Shared {
@@ -311,6 +315,7 @@ async fn run(mut cfg: drift_app::Config, mut cmds: mpsc::UnboundedReceiver<Cmd>,
         own_id: Arc::default(),
         trust: Arc::new(Mutex::new(store)),
         peer_keys: Arc::default(),
+        host: Arc::default(),
     };
     sh.emit.send(sh.trust.lock().unwrap().event()); // the UI's Trusted devices list
     let mut service: Option<drift_app::Service> = None;
@@ -373,6 +378,38 @@ async fn run(mut cfg: drift_app::Config, mut cmds: mpsc::UnboundedReceiver<Cmd>,
                 }
             }
             Cmd::Scan { on: false } => _discovery = None,
+            Cmd::QrHost { on } => {
+                if on {
+                    if sh.host.lock().unwrap().is_some() {
+                        continue;
+                    }
+                    let Some(plat) = drift_app::platform() else {
+                        sh.emit.send(json!({ "t": "warning", "text": "QR receiving unavailable", "detail": "Wi-Fi Direct isn't available on this device." }));
+                        continue;
+                    };
+                    let sh2 = sh.clone();
+                    tokio::spawn(async move {
+                        match plat.host_group().await {
+                            Ok(h) => {
+                                let ev = json!({
+                                    "t": "hosting", "on": true,
+                                    "ssid": h.ssid, "password": h.password, "ip": h.ip.to_string(),
+                                    "device_name": h.device_name, "frequency": h.frequency,
+                                });
+                                *sh2.host.lock().unwrap() = Some(h);
+                                sh2.emit.send(ev);
+                            }
+                            Err(e) => {
+                                tracing::warn!("qr host failed: {e:#}");
+                                sh2.emit.send(json!({ "t": "warning", "text": "Couldn't start QR receiver", "detail": "Wi-Fi Direct isn't available right now." }));
+                            }
+                        }
+                    });
+                } else {
+                    *sh.host.lock().unwrap() = None;
+                    sh.emit.send(json!({ "t": "hosting", "on": false }));
+                }
+            }
             Cmd::Send { device, paths, names, texts } => {
                 _discovery = None; // the beacon and scanners must be off before connecting
                 send(&sh, &cfg.device_name, cfg.device_key.clone(), device, paths, names, texts);

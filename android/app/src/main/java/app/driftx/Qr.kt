@@ -21,17 +21,22 @@ import com.google.zxing.qrcode.QRCodeWriter
 import org.json.JSONObject
 
 /**
- * QR pairing: the receiver hosts a Wi-Fi Direct group (5 GHz when available) and shows a QR with
- * the group SSID + password; the sender scans it, joins the group via Wifi.join, and the core's
- * normal mDNS discovery finds the receiver on the joined network.
+ * QR pairing. The receiver hosts a Wi-Fi Direct group through the core (`qr_host` command); the core
+ * replies with a `hosting` event carrying ssid/password/ip/device_name/frequency. The sender scans
+ * the QR, joins that network and asks the core to use it.
  *
- * QR payload: "DRIFTX1:" + base64(JSON) — fields: n=device name, s=SSID, p=password.
+ * QR payload: "DRIFTX1:" + base64(JSON) — fields: n=name, s=SSID, p=password, i=ip, d=P2P device name.
  */
 object Qr {
-    private const val QR_REQ = Long.MIN_VALUE + 7
     private var savedVisibility: Visibility? = null
 
-    data class QrPayload(val name: String, val ssid: String, val pass: String)
+    data class QrPayload(
+        val name: String,
+        val ssid: String,
+        val pass: String,
+        val ip: String = "",
+        val deviceName: String = "",
+    )
 
     var hosting by mutableStateOf(false)
         private set
@@ -40,7 +45,13 @@ object Qr {
     var scanning by mutableStateOf(false)
 
     fun encode(p: QrPayload): String {
-        val o = JSONObject().put("v", 1).put("n", p.name).put("s", p.ssid).put("p", p.pass)
+        val o = JSONObject()
+            .put("v", 1)
+            .put("n", p.name)
+            .put("s", p.ssid)
+            .put("p", p.pass)
+            .put("i", p.ip)
+            .put("d", p.deviceName)
         return "DRIFTX1:" + Base64.encodeToString(o.toString().toByteArray(), Base64.NO_WRAP)
     }
 
@@ -49,7 +60,10 @@ object Qr {
         return runCatching {
             val json = String(Base64.decode(text.removePrefix("DRIFTX1:"), Base64.NO_WRAP))
             val o = JSONObject(json)
-            QrPayload(o.optString("n", ""), o.optString("s", ""), o.optString("p", ""))
+            QrPayload(
+                o.optString("n", ""), o.optString("s", ""), o.optString("p", ""),
+                o.optString("i", ""), o.optString("d", ""),
+            )
         }.getOrNull()?.takeIf { it.ssid.isNotEmpty() }
     }
 
@@ -60,25 +74,33 @@ object Qr {
         payload = null
         savedVisibility = Drift.visibility
         Drift.show(Visibility.Always)
-        P2p.serve(ctx, QR_REQ) { creds, err ->
-            if (creds == null) {
-                hosting = false
-                savedVisibility?.let { Drift.show(it) }
-                savedVisibility = null
-                Drift.notice = Notice("Couldn't start receiver", err ?: "Wi-Fi Direct isn't available right now.", lasting = true)
-                return@serve
-            }
-            payload = QrPayload(creds.deviceName ?: Drift.name, creds.ssid, creds.password)
-        }
+        Drift.qrHost(true)
     }
 
     fun stopHosting(ctx: Context) {
         if (!hosting) return
         hosting = false
         payload = null
-        P2p.unserve(ctx, QR_REQ)
+        Drift.qrHost(false)
         savedVisibility?.let { Drift.show(it) }
         savedVisibility = null
+    }
+
+    fun onHosting(ssid: String, password: String, deviceName: String, ip: String, frequency: Int) {
+        if (ssid.isBlank() || password.isBlank()) return
+        hosting = true
+        payload = QrPayload(
+            name = if (deviceName.isNotBlank()) deviceName else Drift.name,
+            ssid = ssid,
+            pass = password,
+            ip = ip,
+            deviceName = deviceName,
+        )
+    }
+
+    fun onHostingStopped() {
+        hosting = false
+        payload = null
     }
 
     fun onScanned(ctx: Context, text: String) {

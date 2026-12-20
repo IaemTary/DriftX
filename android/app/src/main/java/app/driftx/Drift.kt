@@ -604,6 +604,8 @@ object Drift {
         }
     }
 
+    fun qrHost(on: Boolean) = cmd("qr_host", "on" to on)
+
     fun scan(on: Boolean) {
         if (scanning == on) return
         scanning = on
@@ -1023,6 +1025,15 @@ object Drift {
                 }
             }
             "wifi_leave" -> Wifi.leave(app, e.getLong("req"))
+            "hosting" -> {
+                if (e.optBoolean("on", true)) {
+                    Qr.onHosting(
+                        e.optString("ssid"), e.optString("password"),
+                        e.optString("device_name"), e.optString("ip"),
+                        e.optInt("frequency", -1),
+                    )
+                } else Qr.onHostingStopped()
+            }
             "p2p_host" -> {
                 val req = e.getLong("req")
                 P2p.serve(app, req) { c, err ->
