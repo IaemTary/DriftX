@@ -263,9 +263,10 @@ fun DriftUi() {
         }
     }
 
+    val qrAppCtx = LocalContext.current.applicationContext
     LaunchedEffect(Drift.outbox) {
         if (Drift.outbox != null && Qr.hosting) {
-            Qr.stopHosting(LocalContext.current.applicationContext)
+            Qr.stopHosting(qrAppCtx)
         }
     }
 
@@ -330,7 +331,7 @@ fun DriftUi() {
                         ) {
                             QrCircleButton(
                                 label = "Receive",
-                                onClick = { Qr.startHosting(LocalContext.current.applicationContext) },
+                                onClick = { Qr.startHosting(qrAppCtx) },
                             ) { color -> QrIcon(color, Modifier.size(22.dp)) }
                             QrCircleButton(
                                 label = "Scan QR",
@@ -1869,7 +1870,7 @@ private fun QrDisplayOverlay(modifier: Modifier = Modifier) {
             T("Scan this on the other device", 12.sp, p.g1, maxLines = 1)
         } else {
             Box(Modifier.size(220.dp), contentAlignment = Alignment.Center) {
-                androidx.compose.material3.CircularProgressIndicator(color = p.fg, strokeWidth = 2.dp, modifier = Modifier.size(40.dp))
+                T("…", 32.sp, p.fg, weight = 600)
             }
             T("Starting receiver…", 13.sp, p.g1, maxLines = 1)
         }
@@ -1894,14 +1895,14 @@ private fun QrScannerOverlay(onScanned: (String) -> Unit, onClose: () -> Unit) {
         if (!hasPermission) permLauncher.launch(Manifest.permission.CAMERA)
     }
 
-    val lifecycle = (ctx as? androidx.activity.ComponentActivity)?.lifecycle
+    val lifecycleOwner = ctx as? androidx.lifecycle.LifecycleOwner
     val analysisExecutor = remember { java.util.concurrent.Executors.newSingleThreadExecutor() }
     androidx.compose.runtime.DisposableEffect(Unit) {
         onDispose { analysisExecutor.shutdown() }
     }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        if (hasPermission && lifecycle != null) {
+        if (hasPermission && lifecycleOwner != null) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { c ->
@@ -1916,7 +1917,7 @@ private fun QrScannerOverlay(onScanned: (String) -> Unit, onClose: () -> Unit) {
                         analysis.setAnalyzer(analysisExecutor, QrAnalyzer { text -> onScanned(text) })
                         runCatching {
                             provider.unbindAll()
-                            provider.bindToLifecycle(lifecycle, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+                            provider.bindToLifecycle(lifecycleOwner!!, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
                         }
                     }, ContextCompat.getMainExecutor(c))
                     previewView

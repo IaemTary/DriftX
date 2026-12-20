@@ -71,7 +71,6 @@ public sealed partial class MainWindow : Window
         public long SlowSinceMs;         // on a fast link: since when it has been slow (0 = it isn't)
         public bool WarnedWeak;
         public bool Warned24, WarnedCoChannel;
-        public bool Warned24, WarnedCoChannel;
         public bool IsLink => TextKind == "url" && TextBody is { } u && (u.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || u.StartsWith("https://", StringComparison.OrdinalIgnoreCase));
         public long EndedMs;
         public double P => Total > 0 ? Math.Clamp((double)Done / Total, 0, 1) : 0;
