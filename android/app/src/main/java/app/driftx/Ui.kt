@@ -337,7 +337,7 @@ fun DriftUi() {
                             verticalAlignment = Alignment.Top,
                         ) {
                             QrCircleButton(
-                                label = "Receive",
+                                label = "QR Code",
                                 onClick = { Qr.startHosting(qrAppCtx) },
                             ) { color -> QrIcon(color, Modifier.size(22.dp)) }
                             QrCircleButton(
@@ -1802,7 +1802,6 @@ private fun QrCircleButton(label: String, onClick: () -> Unit, icon: @Composable
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(
             Modifier.size(56.dp).clip(RoundedCornerShape(50))
-                .background(p.fg.copy(alpha = 0.06f))
                 .border(1.dp, p.g2, RoundedCornerShape(50))
                 .clickable(onClick = onClick),
             contentAlignment = Alignment.Center,
@@ -1866,11 +1865,11 @@ private fun QrDisplayOverlay(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (payload != null) {
-            val bmp = remember(payload) { Qr.generateQrBitmap(Qr.encode(payload), 512) }
+            val bmp = remember(payload) { Qr.generateQrBitmap(Qr.encode(payload), 1024) }
             Box(
-                Modifier.clip(RoundedCornerShape(16.dp)).background(Color.White).padding(14.dp),
+                Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFFDADADA)).padding(6.dp),
             ) {
-                if (bmp != null) Image(bmp, contentDescription = "QR code", modifier = Modifier.size(220.dp))
+                if (bmp != null) Image(bmp, contentDescription = "QR code", modifier = Modifier.size(236.dp))
                 else T("QR unavailable", 13.sp, Color.Black)
             }
             T(payload.name, 15.sp, p.fg, weight = 600, maxLines = 1)
