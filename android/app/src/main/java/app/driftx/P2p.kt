@@ -41,9 +41,14 @@ object P2p {
         val abc = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"
         val rnd = java.security.SecureRandom()
         fun pick(n: Int) = (1..n).map { abc[rnd.nextInt(abc.length)] }.joinToString("")
-        val name = prefs.getString("p2p_ssid", null) ?: "DIRECT-${pick(2)}-Drift".also { prefs.edit().putString("p2p_ssid", it).apply() }
+        val name = prefs.getString("p2p_ssid", null)?.let { if (it.endsWith("-Drift")) "${it}X" else it } ?: "DIRECT-${pick(2)}-DriftX".also { prefs.edit().putString("p2p_ssid", it).apply() }
         val pass = prefs.getString("p2p_pass", null) ?: pick(20).also { prefs.edit().putString("p2p_pass", it).apply() }
         return name to pass
+    }
+
+    fun supports5GHz(ctx: Context): Boolean {
+        val wm = ctx.getSystemService(android.net.wifi.WifiManager::class.java) ?: return false
+        return wm.is5GHzBandSupported
     }
 
     @Volatile var preferredBand: Int = WifiP2pConfig.GROUP_OWNER_BAND_5GHZ
@@ -51,6 +56,10 @@ object P2p {
     fun serve(ctx: Context, req: Long, band: Int = preferredBand, reply: (Creds?, String?) -> Unit) {
         val mgr = ctx.getSystemService(WifiP2pManager::class.java) ?: return reply(null, "no Wi-Fi Direct")
         val ch = hostCh ?: mgr.initialize(ctx, Looper.getMainLooper(), null).also { hostCh = it }
+        if (band == WifiP2pConfig.GROUP_OWNER_BAND_5GHZ && !supports5GHz(ctx)) {
+            serving -= req
+            return reply(null, "This phone does not support 5 GHz Wi-Fi Direct")
+        }
         val (ssid, pass) = groupCreds(ctx)
         val t0 = System.currentTimeMillis()
         fun log(m: String) = Log.i(TAG, "%5.1fs serve %d: %s".format((System.currentTimeMillis() - t0) / 1000f, req, m))
