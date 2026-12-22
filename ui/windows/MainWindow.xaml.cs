@@ -517,6 +517,8 @@ public sealed partial class MainWindow : Window
         Subline.Visibility = route == Route.Activity ? Visibility.Collapsed : Visibility.Visible;
         Credits.Visibility = isSettings ? Visibility.Visible : Visibility.Collapsed;
         Credits.Text = "DriftX by IaemTary  ·  based on Drift by dan-el-7";
+        Credits.Foreground = Brush(D.Grey2);
+        Credits.Opacity = 0.72;
         Actions.Visibility = Visibility.Visible;
         Sheet.Margin = new Thickness(0, 48, 0, isSettings ? 88 : (route == Route.Activity ? 56 : 44));
         Footer.Padding = new Thickness(24, 0, 24, isSettings ? 12 : 70);
@@ -1136,6 +1138,8 @@ public sealed partial class MainWindow : Window
     private Action? _noticeDo;
     private void ShowNotice(string title, string? detail, int autoHideMs = 0, (string label, Action run)? action = null)
     {
+        var liftY = _route == Route.Home ? -92f : 0f;
+        Visual(NoticeCard).Properties.InsertVector3("Translation", new Vector3(0, liftY, 0));
         _noticeDo = action?.run;
         NoticeActionText.Text = action?.label ?? "";
         NoticeAction.Visibility = action == null ? Visibility.Collapsed : Visibility.Visible;
@@ -1224,7 +1228,7 @@ public sealed partial class MainWindow : Window
         Ease(card, "Opacity", card.Opacity, 0, 200);
         card.StopAnimation("Translation");
         Settle(card, "Translation", Vector3.Zero, new Vector3(0, -6, 0), 300);
-        _noticeHide = Once(200, () => { NoticeCard.Visibility = Visibility.Collapsed; Visual(NoticeDot).StopAnimation("Scale"); });
+        _noticeHide = Once(200, () => { NoticeCard.Visibility = Visibility.Collapsed; Visual(NoticeCard).Properties.InsertVector3("Translation", Vector3.Zero); Visual(NoticeDot).StopAnimation("Scale"); });
     }
 
     private void OnNoticeDismiss(object sender, RoutedEventArgs e) { _noticeAuto?.Stop(); HideNotice(); }
