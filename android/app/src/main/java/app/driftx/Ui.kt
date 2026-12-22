@@ -861,7 +861,7 @@ private fun SettingsSheet(close: () -> Unit, onPage: (Boolean) -> Unit) {
                     null -> { }
                 }
             }
-            Setting("Check for updates", updateCheckLabel(), null, chevron = true) {
+            Setting("Updates", updateCheckLabel(), null, chevron = true) {
                 wantCheckResult = true
                 Updater.check(true)
             }
