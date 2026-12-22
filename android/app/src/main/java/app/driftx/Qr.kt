@@ -34,6 +34,8 @@ object Qr {
     var hosting by mutableStateOf(false)
         private set
     var payload by mutableStateOf<QrPayload?>(null)
+    var lastPayload by mutableStateOf<String?>(null)
+        private set
         private set
     var scanning by mutableStateOf(false)
     var using24Ghz by mutableStateOf(false)
@@ -72,6 +74,8 @@ object Qr {
         using24Ghz = band24
         hosting = true
         payload = null
+        if (null != null) lastPayload = null
+        switchingBand = false
         switchingBand = false
         if (savedVisibility == null) savedVisibility = Drift.visibility
         Drift.show(Visibility.Always)
@@ -83,12 +87,13 @@ object Qr {
         using24Ghz = next24
         switchingBand = true
         hosting = true
+        if (payload != null) lastPayload = payload
         if (savedVisibility == null) savedVisibility = Drift.visibility
         Drift.show(Visibility.Always)
         Drift.qrHost(false)
         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-            if (hosting) Drift.qrHost(true, band24 = next24)
-        }, 350)
+            if (hosting && switchingBand) Drift.qrHost(true, band24 = next24)
+        }, 450)
     }
 
     fun stopHosting(ctx: Context) {
