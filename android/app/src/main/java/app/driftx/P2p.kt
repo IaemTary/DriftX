@@ -95,6 +95,12 @@ object P2p {
                 override fun onSuccess() { log("createGroup ok band=$band"); waitForGroup(0) }
                 override fun onFailure(r: Int) {
                     log("createGroup failed band=$band r=$r")
+                    if (r == WifiP2pManager.BUSY && retry) {
+                        log("p2p busy; removing group and retrying band=$band in 1200ms")
+                        mgr.removeGroup(ch, null)
+                        main.postDelayed({ create(band, false) }, 1200L)
+                        return
+                    }
                     if (retry) {
                         val fallback = if (band == WifiP2pConfig.GROUP_OWNER_BAND_2GHZ)
                             WifiP2pConfig.GROUP_OWNER_BAND_2GHZ
