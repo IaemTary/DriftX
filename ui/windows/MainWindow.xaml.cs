@@ -1594,6 +1594,20 @@ public sealed partial class MainWindow : Window
             wfd.IsEnabled = !_wfdResetting;
             SheetBody.Children.Add(Setting("Wi-Fi Direct", wfd, "If a phone's direct link stops connecting. The phone asks once more next time."));
 
+            Button? reset = null;
+            reset = Pill(_btResetting ? "Restarting…" : "Restart Bluetooth", false, () => _ = ResetBluetooth(reset!));
+            reset.IsEnabled = !_btResetting;
+            SheetBody.Children.Add(Setting("Bluetooth", reset, "If a phone sees this PC but can't connect. Your other Bluetooth devices will reconnect."));
+
+            SheetBody.Children.Add(Setting("Open at sign-in", Toggle("Open at sign-in", _s.OpenAtSignIn, v => { _s.OpenAtSignIn = v; SaveSettings(); SetOpenAtSignIn(v); }), "Starts DriftX when you sign in to Windows."));
+
+            SheetBody.Children.Add(Setting("Keep in tray when closed", Toggle("Keep in tray when closed", _s.KeepInTray, v =>
+            {
+                _s.KeepInTray = v;
+                SaveSettings();
+                UpdateTray();
+            }), "Keeps DriftX running and ready to receive after you close the window."));
+
             var trusted = new Button
             {
                 Style = Bare, FontSize = 13, Padding = new Thickness(10, 4, 8, 5), CornerRadius = new CornerRadius(12),
@@ -1602,19 +1616,9 @@ public sealed partial class MainWindow : Window
             };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(trusted, "Trusted devices");
             trusted.Click += (_, _) => { _settingsPage = "trusted"; RenderSheet(); };
-            SheetBody.Children.Add(Setting("Open at sign-in", Toggle("Open at sign-in", _s.OpenAtSignIn, v => { _s.OpenAtSignIn = v; SaveSettings(); SetOpenAtSignIn(v); }), "Starts DriftX when you sign in to Windows."));
             SheetBody.Children.Add(Setting("Trusted devices", trusted, null));
+
             SheetBody.Children.Add(Setting("Updates", Pill("Check for updates", false, () => _ = ManualCheckUpdates(), small: true), null));
-            SheetBody.Children.Add(Setting("Keep in tray when closed", Toggle("Keep in tray when closed", _s.KeepInTray, v =>
-            {
-                _s.KeepInTray = v;
-                SaveSettings();
-                UpdateTray();
-            }), "Keeps DriftX running and ready to receive after you close the window."));
-            Button? reset = null;
-            reset = Pill(_btResetting ? "Restarting…" : "Restart Bluetooth", false, () => _ = ResetBluetooth(reset!));
-            reset.IsEnabled = !_btResetting;
-            SheetBody.Children.Add(Setting("Bluetooth", reset, "If a phone sees this PC but can't connect. Your other Bluetooth devices will reconnect."));
         }
     }
 
