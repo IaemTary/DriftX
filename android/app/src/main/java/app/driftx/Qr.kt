@@ -34,8 +34,7 @@ object Qr {
     var hosting by mutableStateOf(false)
         private set
     var payload by mutableStateOf<QrPayload?>(null)
-    var lastPayload by mutableStateOf<String?>(null)
-        private set
+    var lastPayload by mutableStateOf<QrPayload?>(null)
         private set
     var scanning by mutableStateOf(false)
     var using24Ghz by mutableStateOf(false)
@@ -74,8 +73,6 @@ object Qr {
         using24Ghz = band24
         hosting = true
         payload = null
-        if (null != null) lastPayload = null
-        switchingBand = false
         switchingBand = false
         if (savedVisibility == null) savedVisibility = Drift.visibility
         Drift.show(Visibility.Always)
@@ -110,6 +107,7 @@ object Qr {
     fun onHosting(ssid: String, password: String, deviceName: String, ip: String, frequency: Int) {
         if (ssid.isBlank() || password.isBlank()) return
         hosting = true
+        switchingBand = false
         val shownName = Drift.name.ifBlank { deviceName.ifBlank { "DriftX" } }
         payload = QrPayload(
             name = shownName,
@@ -118,9 +116,11 @@ object Qr {
             ip = ip,
             deviceName = deviceName,
         )
+        lastPayload = payload
     }
 
     fun onHostingStopped() {
+        if (switchingBand) return
         hosting = false
         payload = null
         savedVisibility?.let { Drift.show(it) }
