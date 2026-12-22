@@ -111,6 +111,8 @@ public sealed partial class MainWindow : Window
     private double _visLeft = 600;
     private double _scale = 1, _largeW = 720, _largeH = 1000;
     private bool _isLarge = true;
+    private PointInt32? _largePos, _smallPos;
+    private bool _presetChanging;
     private const double StageLift = 64;
 
     private Route _route = Route.Home;
@@ -225,17 +227,30 @@ public sealed partial class MainWindow : Window
         double w = _isLarge ? _largeW : 460;
         double h = _isLarge ? _largeH : 600;
         var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
-        var pos = AppWindow.Position;
-        var sz = AppWindow.Size;
-        double centerX = pos.X + sz.Width / 2.0;
-        double centerY = pos.Y + sz.Height / 2.0;
         int pw = (int)(w * _scale), ph = (int)(h * _scale);
         AppWindow.ResizeClient(new SizeInt32(pw, ph));
-        int newX = (int)Math.Round(centerX - pw / 2.0);
-        int newY = (int)Math.Round(centerY - ph / 2.0);
+        var want = _isLarge ? _largePos : _smallPos;
+        int newX, newY;
+        if (want is PointInt32 wp)
+        {
+            newX = wp.X; newY = wp.Y;
+        }
+        else if (_largePos == null && _smallPos == null)
+        {
+            newX = area.X + (area.Width - pw) / 2;
+            newY = area.Y + (area.Height - ph) / 2;
+        }
+        else
+        {
+            var pos = AppWindow.Position;
+            var sz = AppWindow.Size;
+            newX = (int)Math.Round(pos.X + sz.Width / 2.0 - pw / 2.0);
+            newY = (int)Math.Round(pos.Y + sz.Height / 2.0 - ph / 2.0);
+        }
         newX = Math.Max(area.X, Math.Min(newX, area.X + area.Width - pw));
         newY = Math.Max(area.Y, Math.Min(newY, area.Y + area.Height - ph));
         AppWindow.Move(new PointInt32(newX, newY));
+        if (_isLarge) _largePos = new PointInt32(newX, newY); else _smallPos = new PointInt32(newX, newY);
     }
 
     // =========================================================================== core events
@@ -499,7 +514,7 @@ public sealed partial class MainWindow : Window
         Credits.Visibility = isSettings ? Visibility.Visible : Visibility.Collapsed;
         Credits.Text = "DriftX by IaemTary  ·  based on Drift by dan-el-7";
         Actions.Visibility = Visibility.Visible;
-        Sheet.Margin = new Thickness(0, 48, 0, isSettings ? 68 : (route == Route.Activity ? 56 : 44));
+        Sheet.Margin = new Thickness(0, 48, 0, isSettings ? 150 : (route == Route.Activity ? 56 : 44));
         if (sheet) { _sheetSig = ""; RenderSheet(); }
         RenderFooter(fresh: true);
         RenderDock();
@@ -1607,16 +1622,6 @@ public sealed partial class MainWindow : Window
             reset = Pill(_btResetting ? "Restarting…" : "Restart Bluetooth", false, () => _ = ResetBluetooth(reset!));
             reset.IsEnabled = !_btResetting;
             SheetBody.Children.Add(Setting("Bluetooth", reset, "If a phone sees this PC but can't connect. Your other Bluetooth devices will reconnect."));
-
-            SheetBody.Children.Add(Setting("Open at sign-in", Toggle("Open at sign-in", _s.OpenAtSignIn, v => { _s.OpenAtSignIn = v; SaveSettings(); SetOpenAtSignIn(v); }), "Starts DriftX when you sign in to Windows."));
-
-            SheetBody.Children.Add(Setting("Keep in tray when closed", Toggle("Keep in tray when closed", _s.KeepInTray, v =>
-            {
-                _s.KeepInTray = v;
-                SaveSettings();
-                UpdateTray();
-            }), "Keeps DriftX running and ready to receive after you close the window."));
-
             var trusted = new Button
             {
                 Style = Bare, FontSize = 13, Padding = new Thickness(10, 4, 8, 5), CornerRadius = new CornerRadius(12),
@@ -1627,7 +1632,20 @@ public sealed partial class MainWindow : Window
             trusted.Click += (_, _) => { _settingsPage = "trusted"; RenderSheet(); };
             SheetBody.Children.Add(Setting("Trusted devices", trusted, null));
 
+            SheetBody.Children.Add(Setting("Open at sign-in", Toggle("Open at sign-in", _s.OpenAtSignIn, v => { _s.OpenAtSignIn = v; SaveSettings(); SetOpenAtSignIn(v); }), "Starts DriftX when you sign in to Windows."));
+
+            SheetBody.Children.Add(Setting("Keep in tray when closed", Toggle("Keep in tray when closed", _s.KeepInTray, v =>
+            {
+                _s.KeepInTray = v;
+                SaveSettings();
+                UpdateTray();
+            }), "Keeps DriftX running and ready to receive after you close the window."));
+
             SheetBody.Children.Add(Setting("Updates", Pill("Check for updates", false, () => _ = ManualCheckUpdates(), small: true), null));
+
+
+
+
         }
     }
 
@@ -2312,7 +2330,14 @@ public sealed partial class MainWindow : Window
     private double _reducedCheck;
     private bool _rendering;
 
-    private void OnAppWindowChanged(AppWindow sender, AppWindowChangedEventArgs args) => SyncFrameLoop();
+    private void OnAppWindowChanged(AppWindow sender, AppWindowChangedEventArgs args)
+    {
+        if (args.DidPositionChange && !_presetChanging)
+        {
+            if (_isLarge) _largePos = AppWindow.Position; else _smallPos = AppWindow.Position;
+        }
+        SyncFrameLoop();
+    }
 
     private void OnWindowActivated(object sender, WindowActivatedEventArgs args) => SyncFrameLoop();
 
@@ -2452,8 +2477,11 @@ public sealed partial class MainWindow : Window
 
     private void OnMaximize(object sender, RoutedEventArgs e)
     {
+        if (_isLarge) _largePos = AppWindow.Position; else _smallPos = AppWindow.Position;
+        _presetChanging = true;
         _isLarge = !_isLarge;
         ApplyPresetSize();
+        _presetChanging = false;
         if (MaxButton != null) MaxButton.Content = _isLarge ? "\u2750" : "\u25A1";
         RenderFooter(false);
         if (_route == Route.Settings) { _sheetSig = ""; RenderSheet(); }
