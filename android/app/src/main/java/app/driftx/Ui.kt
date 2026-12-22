@@ -342,7 +342,14 @@ fun DriftUi() {
                             ) { color -> QrIcon(color, Modifier.size(22.dp)) }
                             QrCircleButton(
                                 label = "Scan QR",
-                                onClick = { Qr.scanning = true },
+                                onClick = {
+                                    val box = Drift.outbox
+                                    if (box == null || box.uris.isEmpty()) {
+                                        Drift.notice = Notice("Pick files first", "Choose the files you want to send, then scan the receiver's QR code.", lasting = false)
+                                    } else {
+                                        Qr.scanning = true
+                                    }
+                                },
                             ) { color -> ScanFrameIcon(color, Modifier.size(22.dp)) }
                         }
                     }
@@ -565,7 +572,10 @@ private fun Pick() {
     Running()
     // as on the desktop: the devices are drops on the stage, named under each one; tap one to send
     T("Send ${Drift.outboxTitle()}", 22.sp, weight = 600, tracking = (-0.02).em, maxLines = 1)
-    T(if (Drift.devices.isEmpty()) "Looking for nearby devices…" else "Choose a device", 13.sp, p.g1)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        T(if (Drift.devices.isEmpty()) "Looking for nearby devices…" else "Choose a device", 13.sp, p.g1, modifier = Modifier.weight(1f))
+        Pill("Scan QR", tight = true) { Qr.scanning = true }
+    }
     // more files/folders while choosing a device: they join the ones already chosen
     val moreFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         val box = Drift.outbox

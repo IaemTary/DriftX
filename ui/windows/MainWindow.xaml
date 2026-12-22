@@ -125,7 +125,7 @@
         <StackPanel x:Name="Dock" Orientation="Horizontal" Spacing="6" VerticalAlignment="Bottom" Margin="18,0,18,168" />
 
         <!-- Footer (prototype: 26px sides, 24px bottom, 3px gaps; h3 21/1.2, p 13/1.5, actions +12px, 37px pills). -->
-        <StackPanel x:Name="Footer" VerticalAlignment="Bottom" Padding="26,0,26,32" Spacing="3">
+        <StackPanel x:Name="Footer" VerticalAlignment="Bottom" Padding="24,0,24,6" Spacing="3">
             <TextBlock x:Name="Headline" FontFamily="{StaticResource DriftDisplay}" FontSize="21" FontWeight="Medium"
                        CharacterSpacing="-35" LineHeight="25.2" LineStackingStrategy="BlockLineHeight"
                        TextTrimming="CharacterEllipsis" Foreground="{StaticResource DriftFg}" />
@@ -133,6 +133,7 @@
                        LineStackingStrategy="BlockLineHeight" TextTrimming="CharacterEllipsis" Foreground="{StaticResource DriftGrey1}" />
             <TextBlock x:Name="Credits" Text="DriftX by IaemTary  ·  based on Drift by dan-el-7"
                        FontFamily="{StaticResource DriftText}" FontSize="12" Foreground="{StaticResource DriftGrey1}"
+                       Margin="0,6,0,0"
                        Visibility="Collapsed" />
             <StackPanel x:Name="Actions" Orientation="Vertical" Spacing="8" Margin="0,12,0,0" MinHeight="37" />
         </StackPanel>

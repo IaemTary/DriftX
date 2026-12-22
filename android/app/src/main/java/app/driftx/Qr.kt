@@ -13,7 +13,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.DecodeHintType
-import com.google.zxing.EncodeHintType
 import com.google.zxing.MultiFormatReader
 import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.ReaderException
@@ -21,13 +20,6 @@ import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeWriter
 import org.json.JSONObject
 
-/**
- * QR pairing. The receiver hosts a Wi-Fi Direct group through the core (`qr_host` command); the core
- * replies with a `hosting` event carrying ssid/password/ip/device_name/frequency. The sender scans
- * the QR, joins that network and asks the core to use it.
- *
- * QR payload: "DRIFTX1:" + base64(JSON) — fields: n=name, s=SSID, p=password, i=ip, d=P2P device name.
- */
 object Qr {
     private var savedVisibility: Visibility? = null
 
@@ -44,6 +36,7 @@ object Qr {
     var payload by mutableStateOf<QrPayload?>(null)
         private set
     var scanning by mutableStateOf(false)
+    var pendingSendName: String? = null
 
     fun encode(p: QrPayload): String {
         val o = JSONObject()
@@ -90,8 +83,9 @@ object Qr {
     fun onHosting(ssid: String, password: String, deviceName: String, ip: String, frequency: Int) {
         if (ssid.isBlank() || password.isBlank()) return
         hosting = true
+        val shownName = Drift.name.ifBlank { deviceName.ifBlank { "DriftX" } }
         payload = QrPayload(
-            name = if (deviceName.isNotBlank()) deviceName else Drift.name,
+            name = shownName,
             ssid = ssid,
             pass = password,
             ip = ip,
@@ -102,19 +96,28 @@ object Qr {
     fun onHostingStopped() {
         hosting = false
         payload = null
+        savedVisibility?.let { Drift.show(it) }
+        savedVisibility = null
     }
 
     fun onScanned(ctx: Context, text: String) {
+        if (!scanning) return
         scanning = false
         val p = decode(text)
         if (p == null) {
             Drift.notice = Notice("Not a DriftX QR code", "Make sure you're scanning the QR shown on the receiver's screen.", lasting = false)
             return
         }
+        if (Drift.outbox == null) {
+            Drift.notice = Notice("Pick files first", "Choose the files you want to send, then scan the receiver's QR code.", lasting = false)
+            return
+        }
+        pendingSendName = p.name
         Drift.notice = Notice("Joining ${p.name}…", "Connecting to the receiver's Wi-Fi.", lasting = false)
         val req = System.currentTimeMillis()
         Wifi.join(ctx, req, p.ssid, p.pass) { _, err ->
             if (err != null) {
+                pendingSendName = null
                 Drift.notice = Notice("Couldn't join receiver", "Make sure you're close enough and try again.", lasting = true)
                 return@join
             }
@@ -123,13 +126,22 @@ object Qr {
         }
     }
 
+    fun onDeviceFound(d: Device) {
+        val target = pendingSendName ?: return
+        if (Drift.outbox == null) { pendingSendName = null; return }
+        if (d.name.equals(target, ignoreCase = true)) {
+            pendingSendName = null
+            Drift.send(d)
+            Drift.scan(false)
+            Drift.notice = null
+        }
+    }
+
     fun generateQrBitmap(text: String, size: Int = 512): ImageBitmap? = runCatching {
-        // no built-in white border (the card around it is the border), so the code itself can be as big as possible
-        val matrix = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, size, size, mapOf(EncodeHintType.MARGIN to 0))
-        val light = android.graphics.Color.rgb(0xDA, 0xDA, 0xDA)   // softer than pure white; still plenty of contrast to scan
+        val matrix = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, size, size)
         val pixels = IntArray(size * size)
         for (y in 0 until size) for (x in 0 until size) {
-            pixels[y * size + x] = if (matrix[x, y]) android.graphics.Color.BLACK else light
+            pixels[y * size + x] = if (matrix[x, y]) android.graphics.Color.BLACK else android.graphics.Color.WHITE
         }
         Bitmap.createBitmap(pixels, size, size, Bitmap.Config.RGB_565).asImageBitmap()
     }.getOrNull()
@@ -150,9 +162,7 @@ class QrAnalyzer(private val onResult: (String) -> Unit) : ImageAnalysis.Analyze
             val result = reader.decode(bitmap)
             onResult(result.text)
         } catch (_: ReaderException) {
-            // no QR in this frame
         } catch (_: Exception) {
-            // ignore frame errors
         } finally {
             image.close()
         }

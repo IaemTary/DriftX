@@ -1062,11 +1062,19 @@ object Drift {
                 Bluetooth.listen(app, l.first, l.second, l.third)
             }
             "bt_connect" -> Bluetooth.connect(app, e.getString("mac"), e.getString("uuid"), e.getInt("port"), Bluetooth.hex(e.getString("token")))
-            "warning" -> notice = Notice(e.optString("text"), e.optString("detail").ifEmpty { null }, lasting = true, action = "Share log" to { shareLog(app) })
+            "warning" -> {
+                val text = e.optString("text")
+                val detail = e.optString("detail").ifEmpty { null }
+                if (Qr.hosting && (text.contains("QR", ignoreCase = true) || text.contains("Wi-Fi Direct", ignoreCase = true))) {
+                    Qr.onHostingStopped()
+                }
+                notice = Notice(text, detail, lasting = true, action = "Share log" to { shareLog(app) })
+            }
             "device_found" -> {
                 val d = Device(e.getString("id"), e.optString("name"), e.optString("kind"), e.optBoolean("drift"))
                 devices.removeAll { it.id == d.id }
                 devices += d
+                Qr.onDeviceFound(d)
             }
             "device_lost" -> devices.removeAll { it.id == e.optString("id") }
             "incoming" -> {

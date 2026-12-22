@@ -72,16 +72,25 @@ object P2p {
                 }
             }
         }
-        fun create() {
-            val cfg = WifiP2pConfig.Builder()
+        fun create(band: Int = WifiP2pConfig.GROUP_OWNER_BAND_5GHZ, retry: Boolean = true) {
+            val builder = WifiP2pConfig.Builder()
                 .setNetworkName(ssid)
                 .setPassphrase(pass)
-                .setGroupOperatingBand(WifiP2pConfig.GROUP_OWNER_BAND_5GHZ)
                 .enablePersistentMode(true)
-                .build()
+            if (band != WifiP2pConfig.GROUP_OWNER_BAND_AUTO) builder.setGroupOperatingBand(band)
+            val cfg = builder.build()
             mgr.createGroup(ch, cfg, object : WifiP2pManager.ActionListener {
-                override fun onSuccess() { log("createGroup ok"); waitForGroup(0) }
-                override fun onFailure(r: Int) { log("createGroup failed $r"); serving -= req; reply(null, "couldn't start a Wi-Fi Direct group ($r)") }
+                override fun onSuccess() { log("createGroup ok band=$band"); waitForGroup(0) }
+                override fun onFailure(r: Int) {
+                    log("createGroup failed band=$band r=$r")
+                    if (retry) {
+                        log("retrying createGroup with auto band (2.4 GHz fallback)")
+                        create(WifiP2pConfig.GROUP_OWNER_BAND_AUTO, false)
+                    } else {
+                        serving -= req
+                        reply(null, "couldn't start a Wi-Fi Direct group ($r)")
+                    }
+                }
             })
         }
         // ours already up (another transfer)? share it; anything else in the way goes first
