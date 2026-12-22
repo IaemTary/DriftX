@@ -1592,10 +1592,10 @@ public sealed partial class MainWindow : Window
                 saveStack.Children.Add(cfRow);
             }
             saveStack.Children.Add(new TextBlock { Text = _s.Folder, FontSize = 12, Foreground = Brush(D.Grey1), TextWrapping = TextWrapping.Wrap, FontFamily = (FontFamily)Application.Current.Resources["DriftText"] });
+            SheetBody.Children.Add(Setting("Look", Seg([("Ink", _s.Look == "ink"), ("Monolith", _s.Look == "mono"), ("Field", _s.Look == "field")], i => { SetLook(i switch { 1 => "mono", 2 => "field", _ => "ink" }); SaveSettings(); RenderSheet(); }), null));
             SheetBody.Children.Add(Setting("Save to", saveStack, null));
 
             SheetBody.Children.Add(Setting("If file exists", Seg([("Rename", _s.CollisionMode == "rename"), ("Overwrite", _s.CollisionMode == "overwrite"), ("Skip", _s.CollisionMode == "skip")], i => { _s.CollisionMode = i == 0 ? "rename" : i == 1 ? "overwrite" : "skip"; SaveSettings(); RenderSheet(); }), null));
-            SheetBody.Children.Add(Setting("Look", Seg([("Ink", _s.Look == "ink"), ("Monolith", _s.Look == "mono"), ("Field", _s.Look == "field")], i => { SetLook(i switch { 1 => "mono", 2 => "field", _ => "ink" }); SaveSettings(); RenderSheet(); }), null));
             SheetBody.Children.Add(Setting("Link details", Toggle("Link details", _s.Details, v => { _s.Details = v; SaveSettings(); }), "Adds the link type and whether your Wi-Fi stayed on."));
 
             Button? wfd = null;

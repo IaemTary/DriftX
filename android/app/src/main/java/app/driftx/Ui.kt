@@ -811,6 +811,12 @@ private fun SettingsSheet(close: () -> Unit, onPage: (Boolean) -> Unit) {
         }
         if (page == "main") {
             NameSetting()
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                T("Look", 13.sp, p.g1)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (l in Look.entries) Pill(l.name, primary = Drift.look == l, modifier = Modifier.weight(1f), tight = true) { Drift.useLook(l) }
+                }
+            }
             Setting("Saving to", Drift.saveLabel, null, chevron = true) { savingFolderOpen = true }
             if (!Drift.allFilesAccess) {
                 Setting("Storage access", "Allow root DriftX", "Lets DriftX save directly to /storage/emulated/0/DriftX instead of Download/DriftX.", chevron = true) {
@@ -825,12 +831,6 @@ private fun SettingsSheet(close: () -> Unit, onPage: (Boolean) -> Unit) {
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                T("Look", 13.sp, p.g1)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (l in Look.entries) Pill(l.name, primary = Drift.look == l, modifier = Modifier.weight(1f), tight = true) { Drift.useLook(l) }
-                }
-            }
             Setting("Link details", if (Drift.linkDetails) "On" else "Off", "Shows how each transfer travels: Bluetooth, Wi-Fi Direct or your network.") {
                 Drift.showLinkDetails(!Drift.linkDetails)
             }
