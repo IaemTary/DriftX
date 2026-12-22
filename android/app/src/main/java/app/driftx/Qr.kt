@@ -137,14 +137,16 @@ object Qr {
         }
     }
 
-    fun generateQrBitmap(text: String, size: Int = 512): ImageBitmap? = runCatching {
+        fun generateQrBitmap(text: String, size: Int = 768): ImageBitmap? = runCatching {
         val matrix = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, size, size)
         val pixels = IntArray(size * size)
+        val bg = android.graphics.Color.rgb(212, 212, 212) // dimmed gray instead of pure white
+        val fg = android.graphics.Color.rgb(16, 16, 16)    // near-black modules
         for (y in 0 until size) for (x in 0 until size) {
-            pixels[y * size + x] = if (matrix[x, y]) android.graphics.Color.BLACK else android.graphics.Color.WHITE
+            pixels[y * size + x] = if (matrix[x, y]) fg else bg
         }
         Bitmap.createBitmap(pixels, size, size, Bitmap.Config.RGB_565).asImageBitmap()
-    }.getOrNull()
+    }.getOrNull().getOrNull()
 }
 
 class QrAnalyzer(private val onResult: (String) -> Unit) : ImageAnalysis.Analyzer {

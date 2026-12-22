@@ -67,6 +67,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
@@ -1875,12 +1876,16 @@ private fun QrDisplayOverlay(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (payload != null) {
-            val bmp = remember(payload) { Qr.generateQrBitmap(Qr.encode(payload), 1024) }
+            val qrBg = Color(0xFFD4D4D4)
+            val bmp = remember(payload) { Qr.generateQrBitmap(Qr.encode(payload), 768) }
             Box(
-                Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFFDADADA)).padding(6.dp),
+                Modifier.fillMaxWidth(0.86f).aspectRatio(1f)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(qrBg),
+                contentAlignment = Alignment.Center,
             ) {
-                if (bmp != null) Image(bmp, contentDescription = "QR code", modifier = Modifier.size(236.dp))
-                else T("QR unavailable", 13.sp, Color.Black)
+                if (bmp != null) Image(bmp, contentDescription = "QR code", modifier = Modifier.fillMaxSize())
+                else T("QR unavailable", 13.sp, Color(0xFF101010))
             }
             T(payload.name, 15.sp, p.fg, weight = 600, maxLines = 1)
             T("Scan this on the other device", 12.sp, p.g1, maxLines = 1)
