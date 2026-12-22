@@ -519,6 +519,8 @@ public sealed partial class MainWindow : Window
         Credits.Text = "DriftX by IaemTary  ·  based on Drift by dan-el-7";
         Credits.Foreground = Brush(D.Grey1);
         Credits.Opacity = 0.90;
+        Credits.Foreground = Brush(D.Grey1);
+        Credits.Opacity = 0.90;
         Actions.Visibility = Visibility.Visible;
         Sheet.Margin = new Thickness(0, 48, 0, isSettings ? 88 : (route == Route.Activity ? 56 : 44));
         Footer.Padding = new Thickness(24, 0, 24, isSettings ? 12 : 70);
