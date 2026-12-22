@@ -38,6 +38,8 @@ object Qr {
     var scanning by mutableStateOf(false)
     var using24Ghz by mutableStateOf(false)
         private set
+    var switchingBand by mutableStateOf(false)
+        private set
     var pendingSendName: String? = null
     @Volatile private var qrSendDispatched = false
 
@@ -70,6 +72,7 @@ object Qr {
         using24Ghz = band24
         hosting = true
         payload = null
+        switchingBand = false
         if (savedVisibility == null) savedVisibility = Drift.visibility
         Drift.show(Visibility.Always)
         Drift.qrHost(true, band24 = band24)
@@ -78,16 +81,20 @@ object Qr {
     fun toggleBand(ctx: Context) {
         val next24 = !using24Ghz
         using24Ghz = next24
-        payload = null
+        switchingBand = true
+        hosting = true
+        if (savedVisibility == null) savedVisibility = Drift.visibility
+        Drift.show(Visibility.Always)
         Drift.qrHost(false)
         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
             if (hosting) Drift.qrHost(true, band24 = next24)
-        }, 400)
+        }, 350)
     }
 
     fun stopHosting(ctx: Context) {
-        if (!hosting) return
+        if (!hosting && !switchingBand) return
         hosting = false
+        switchingBand = false
         using24Ghz = false
         payload = null
         Drift.qrHost(false)

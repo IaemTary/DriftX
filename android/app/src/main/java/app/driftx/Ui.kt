@@ -1998,3 +1998,46 @@ private fun ScanFrame(modifier: Modifier = Modifier) {
         corner(left + side, top + side, -1f, -1f)
     }
 }
+
+@Composable
+private fun QrReshuffleMatrix(bandLabel: String, modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "qr_shuffle")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "qr_phase",
+    )
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val cells = 9
+            val cell = size.minDimension / cells
+            val pad = cell * 0.14f
+            for (r in 0 until cells) {
+                for (c in 0 until cells) {
+                    val isFinder = (r < 3 && c < 3) || (r < 3 && c >= cells - 3) || (r >= cells - 3 && c < 3)
+                    val hash = ((r * 31 + c * 17 + (phase * 11).toInt()) % 7)
+                    val drawCell = isFinder || hash < 3
+                    if (drawCell) {
+                        drawRoundRect(
+                            color = Color.Black.copy(alpha = if (isFinder) 1f else 0.72f + 0.28f * phase),
+                            topLeft = Offset(c * cell + pad, r * cell + pad),
+                            size = Size(cell - pad * 2f, cell - pad * 2f),
+                            cornerRadius = CornerRadius(cell * 0.18f, cell * 0.18f),
+                        )
+                    }
+                }
+            }
+        }
+        Surface(color = Color.White, shape = RoundedCornerShape(999.dp)) {
+            Text(
+                text = "Switching to $bandLabel…",
+                color = Color.Black,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+        }
+    }
+}
