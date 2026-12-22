@@ -7,3 +7,4 @@ dist/
 *.log
 local.properties
 design/icon/preview.png
+.idea/
