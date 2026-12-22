@@ -52,6 +52,7 @@ object Qr {
             .put("p", p.pass)
             .put("i", p.ip)
             .put("d", p.deviceName)
+            .put("b", if (using24Ghz) "2.4" else "5")
         return "DRIFTX1:" + Base64.encodeToString(o.toString().toByteArray(), Base64.NO_WRAP)
     }
 
