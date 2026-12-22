@@ -1895,7 +1895,18 @@ private fun QrDisplayOverlay(modifier: Modifier = Modifier) {
             }
             T("Starting receiver…", 13.sp, p.g1, maxLines = 1)
         }
-        Pill("Close", false, tight = true) { Qr.stopHosting(ctx.applicationContext) }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Pill(
+                if (Qr.using24Ghz) "Try 5 GHz" else "Try 2.4 GHz",
+                false,
+                tight = true,
+            ) { Qr.toggleBand(ctx.applicationContext) }
+            Spacer(Modifier.width(6.dp))
+            Pill("Close", false, tight = true) { Qr.stopHosting(ctx.applicationContext) }
+        }
     }
 }
 

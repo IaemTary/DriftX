@@ -604,7 +604,10 @@ object Drift {
         }
     }
 
-    fun qrHost(on: Boolean) = cmd("qr_host", "on" to on)
+    fun qrHost(on: Boolean, band24: Boolean = false) {
+        P2p.preferredBand = if (band24) android.net.wifi.p2p.WifiP2pConfig.GROUP_OWNER_BAND_2GHZ else android.net.wifi.p2p.WifiP2pConfig.GROUP_OWNER_BAND_5GHZ
+        cmd("qr_host", "on" to on, "band" to if (band24) "2g" else "5g")
+    }
 
     fun scan(on: Boolean) {
         if (scanning == on) return

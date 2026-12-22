@@ -36,7 +36,10 @@ object Qr {
     var payload by mutableStateOf<QrPayload?>(null)
         private set
     var scanning by mutableStateOf(false)
+    var using24Ghz by mutableStateOf(false)
+        private set
     var pendingSendName: String? = null
+    @Volatile private var qrSendDispatched = false
 
     fun encode(p: QrPayload): String {
         val o = JSONObject()
@@ -61,19 +64,31 @@ object Qr {
         }.getOrNull()?.takeIf { it.ssid.isNotEmpty() }
     }
 
-    fun startHosting(ctx: Context) {
-        if (hosting) return
+    fun startHosting(ctx: Context, band24: Boolean = using24Ghz) {
+        if (hosting && using24Ghz == band24 && payload != null) return
         if (Drift.scanning) Drift.scan(false)
+        using24Ghz = band24
         hosting = true
         payload = null
-        savedVisibility = Drift.visibility
+        if (savedVisibility == null) savedVisibility = Drift.visibility
         Drift.show(Visibility.Always)
-        Drift.qrHost(true)
+        Drift.qrHost(true, band24 = band24)
+    }
+
+    fun toggleBand(ctx: Context) {
+        val next24 = !using24Ghz
+        using24Ghz = next24
+        payload = null
+        Drift.qrHost(false)
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            if (hosting) Drift.qrHost(true, band24 = next24)
+        }, 400)
     }
 
     fun stopHosting(ctx: Context) {
         if (!hosting) return
         hosting = false
+        using24Ghz = false
         payload = null
         Drift.qrHost(false)
         savedVisibility?.let { Drift.show(it) }

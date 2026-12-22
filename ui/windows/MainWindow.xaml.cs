@@ -2537,8 +2537,15 @@ public sealed partial class MainWindow : Window
     private void OnMaximize(object sender, RoutedEventArgs e)
     {
         if (_animTimer != null) { _animTimer.Stop(); _animTimer = null; _presetChanging = false; }
-        if (_isLarge) _largePos = AppWindow.Position; else _smallPos = AppWindow.Position;
+        var curPos = AppWindow.Position;
+        if (_isLarge) _largePos = curPos; else _smallPos = curPos;
         _isLarge = !_isLarge;
+        var areaNow = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
+        double nextW = (_isLarge ? _largeW : 460) * _scale;
+        int nextPw = (int)Math.Round(nextW);
+        int clampedX = Math.Max(areaNow.X, Math.Min(curPos.X, areaNow.X + areaNow.Width - nextPw));
+        var anchored = new PointInt32(clampedX, curPos.Y);
+        if (_isLarge) _largePos = anchored; else _smallPos = anchored;
         if (MaxButton != null) MaxButton.Content = _isLarge ? "\u2750" : "\u25A1";
         StartPresetAnimation();
         RenderFooter(false);
