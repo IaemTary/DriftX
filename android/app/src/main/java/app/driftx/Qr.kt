@@ -146,7 +146,7 @@ object Qr {
             pixels[y * size + x] = if (matrix[x, y]) fg else bg
         }
         Bitmap.createBitmap(pixels, size, size, Bitmap.Config.RGB_565).asImageBitmap()
-    }.getOrNull().getOrNull()
+    }.getOrNull()
 }
 
 class QrAnalyzer(private val onResult: (String) -> Unit) : ImageAnalysis.Analyzer {
