@@ -74,7 +74,7 @@ object P2p {
                 }
             }
         }
-        fun create(band: Int = band, retry: Boolean = true) {
+        fun create(band: Int = preferredBand, retry: Boolean = true) {
             val builder = WifiP2pConfig.Builder()
                 .setNetworkName(ssid)
                 .setPassphrase(pass)
