@@ -1044,7 +1044,7 @@ object Drift {
                     cmd("p2p_hosted", "req" to req, "ssid" to c?.ssid, "password" to c?.password,
                         "device_name" to c?.deviceName, "frequency" to c?.frequency, "error" to err)
                     if (err == null && c != null && c.frequency in 2400..2500 && notice == null) {
-                        notice = Notice("Wi-Fi Direct on 2.4 GHz", "5 GHz is faster. If speed is low, try again.", lasting = true)
+                        notice = Notice(if (freq >= 4900) "Wi-Fi Direct on 5 GHz" else "Wi-Fi Direct on 2.4 GHz", "5 GHz is faster. If speed is low, try again.", lasting = true)
                     }
                 }
             }

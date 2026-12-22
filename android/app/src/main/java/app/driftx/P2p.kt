@@ -55,6 +55,7 @@ object P2p {
         val t0 = System.currentTimeMillis()
         fun log(m: String) = Log.i(TAG, "%5.1fs serve %d: %s".format((System.currentTimeMillis() - t0) / 1000f, req, m))
         serving += req
+        Drift.notice = null
         closeLater?.let { main.removeCallbacks(it); closeLater = null } // the warm group is wanted again
 
         fun answer(g: android.net.wifi.p2p.WifiP2pGroup) {
