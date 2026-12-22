@@ -100,6 +100,8 @@ object Qr {
         savedVisibility = null
     }
 
+    private var activeJoinReq: Long? = null
+
     fun onScanned(ctx: Context, text: String) {
         if (!scanning) return
         scanning = false
@@ -115,8 +117,10 @@ object Qr {
         pendingSendName = p.name
         Drift.notice = Notice("Joining ${p.name}…", "Connecting to the receiver's Wi-Fi.", lasting = false)
         val req = System.currentTimeMillis()
-        Wifi.join(ctx, req, p.ssid, p.pass) { _, err ->
+        activeJoinReq = req
+        Wifi.join(ctx, req, p.ssid, p.pass, bindProcess = true) { _, err ->
             if (err != null) {
+                if (activeJoinReq == req) activeJoinReq = null
                 pendingSendName = null
                 Drift.notice = Notice("Couldn't join receiver", "Make sure you're close enough and try again.", lasting = true)
                 return@join
@@ -131,8 +135,8 @@ object Qr {
         if (Drift.outbox == null) { pendingSendName = null; return }
         if (d.name.equals(target, ignoreCase = true)) {
             pendingSendName = null
-            Drift.send(d)
             Drift.scan(false)
+            Drift.send(d)
             Drift.notice = null
         }
     }

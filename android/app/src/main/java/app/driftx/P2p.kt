@@ -95,12 +95,17 @@ object P2p {
         }
         // ours already up (another transfer)? share it; anything else in the way goes first
         mgr.requestGroupInfo(ch) { g ->
-            if (g != null && g.isGroupOwner && g.networkName == ssid) { log("sharing the running group"); answer(g) }
-            else if (g != null) mgr.removeGroup(ch, object : WifiP2pManager.ActionListener {
-                override fun onSuccess() { create() }
-                override fun onFailure(r: Int) { create() }
-            })
-            else create()
+            if (g != null && g.isGroupOwner && g.networkName == ssid) {
+                log("sharing the running group")
+                answer(g)
+            } else if (g != null) {
+                mgr.removeGroup(ch, object : WifiP2pManager.ActionListener {
+                    override fun onSuccess() { create() }
+                    override fun onFailure(r: Int) { create() }
+                })
+            } else {
+                create()
+            }
         }
     }
 

@@ -18,6 +18,7 @@ object Wifi {
     private const val TAG = "Drift.Wifi"
     private val requests = ConcurrentHashMap<Long, ConnectivityManager.NetworkCallback>()
     private val networks = ConcurrentHashMap<Long, Network>()
+    @Volatile var boundReq: Long? = null
 
     /** TCP over a joined network, through its own socket factory; the fd goes to the core. */
     fun connect(req: Long, ip: String, port: Int, done: (Int?, String?) -> Unit) {
@@ -34,7 +35,7 @@ object Wifi {
         }, "drift-wifi-connect").start()
     }
 
-    fun join(ctx: Context, req: Long, ssid: String, password: String, done: (Long?, String?) -> Unit) {
+    fun join(ctx: Context, req: Long, ssid: String, password: String, bindProcess: Boolean = false, done: (Long?, String?) -> Unit) {
         val cm = ctx.getSystemService(ConnectivityManager::class.java)
         val spec = WifiNetworkSpecifier.Builder().setSsid(ssid).setWpa2Passphrase(password).build()
         val request = NetworkRequest.Builder()
@@ -47,11 +48,22 @@ object Wifi {
             override fun onAvailable(n: Network) {
                 Log.i(TAG, "joined $ssid")
                 networks[req] = n
+                if (bindProcess) {
+                    cm.bindProcessToNetwork(n)
+                    boundReq = req
+                }
                 if (!answered) { answered = true; done(n.networkHandle, null) }
             }
             override fun onUnavailable() {
                 Log.w(TAG, "couldn't join $ssid")
                 if (!answered) { answered = true; done(null, "unavailable") }
+            }
+            override fun onLost(n: Network) {
+                if (boundReq == req) {
+                    cm.bindProcessToNetwork(null)
+                    boundReq = null
+                }
+                networks.remove(req)
             }
         }
         requests[req] = cb
@@ -63,9 +75,14 @@ object Wifi {
 
     /** Done with it: Android leaves the network once nothing else asks for it. */
     fun leave(ctx: Context, req: Long) {
+        val cm = ctx.getSystemService(ConnectivityManager::class.java)
+        if (boundReq == req) {
+            cm.bindProcessToNetwork(null)
+            boundReq = null
+        }
         networks.remove(req)
         val cb = requests.remove(req) ?: return
-        runCatching { ctx.getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(cb) }
+        runCatching { cm.unregisterNetworkCallback(cb) }
         Log.i(TAG, "left ($req)")
     }
 }
