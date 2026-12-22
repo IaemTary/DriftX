@@ -1871,31 +1871,51 @@ private fun ScanFrameIcon(color: Color, modifier: Modifier = Modifier) {
 private fun QrDisplayOverlay(modifier: Modifier = Modifier) {
     val p = LocalPal.current
     val ctx = LocalContext.current
-    val payload = Qr.payload
+    val payload = Qr.payload ?: Qr.lastPayload
     Column(
         modifier.padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (payload != null) {
-            val qrBg = Color(0xFFD4D4D4)
-            val bmp = remember(payload) { Qr.generateQrBitmap(Qr.encode(payload), 768) }
-            Box(
-                Modifier.fillMaxWidth(0.86f).aspectRatio(1f)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(qrBg),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (bmp != null) Image(bmp, contentDescription = "QR code", modifier = Modifier.fillMaxSize())
-                else T("QR unavailable", 13.sp, Color(0xFF101010))
+        when {
+            Qr.switchingBand -> {
+                val bandLabel = if (Qr.using24Ghz) "2.4 GHz" else "5 GHz"
+                Box(
+                    Modifier.fillMaxWidth(0.86f).aspectRatio(1f)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Color(0xFF121212)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    QrReshuffleMatrix(
+                        bandLabel = bandLabel,
+                        modifier = Modifier.fillMaxSize().padding(18.dp),
+                    )
+                }
+                T("Switching to $bandLabel…", 15.sp, p.fg, weight = 600, maxLines = 1)
+                T("Regenerating QR code", 12.sp, p.g1, maxLines = 1)
             }
-            T(payload.name, 15.sp, p.fg, weight = 600, maxLines = 1)
-            T("Scan this on the other device", 12.sp, p.g1, maxLines = 1)
-        } else {
-            Box(Modifier.size(220.dp), contentAlignment = Alignment.Center) {
-                T("…", 32.sp, p.fg, weight = 600)
+            payload != null -> {
+                val qrBg = Color(0xFFD4D4D4)
+                val encoded = remember(payload, Qr.using24Ghz) { Qr.encode(payload) }
+                val bmp = remember(encoded, Qr.using24Ghz) { Qr.generateQrBitmap(encoded, 768) }
+                Box(
+                    Modifier.fillMaxWidth(0.86f).aspectRatio(1f)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(qrBg),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (bmp != null) Image(bmp, contentDescription = "QR code", modifier = Modifier.fillMaxSize())
+                    else T("QR unavailable", 13.sp, Color(0xFF101010))
+                }
+                T(payload.name, 15.sp, p.fg, weight = 600, maxLines = 1)
+                T("Scan this on the other device", 12.sp, p.g1, maxLines = 1)
             }
-            T("Starting receiver…", 13.sp, p.g1, maxLines = 1)
+            else -> {
+                Box(Modifier.size(220.dp), contentAlignment = Alignment.Center) {
+                    T("…", 32.sp, p.fg, weight = 600)
+                }
+                T("Starting receiver…", 13.sp, p.g1, maxLines = 1)
+            }
         }
         Row(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1905,7 +1925,7 @@ private fun QrDisplayOverlay(modifier: Modifier = Modifier) {
                 if (Qr.using24Ghz) "Try 5 GHz" else "Try 2.4 GHz",
                 false,
                 tight = true,
-            ) { Qr.toggleBand(ctx.applicationContext) }
+            ) { if (!Qr.switchingBand) Qr.toggleBand(ctx.applicationContext) }
             Spacer(Modifier.width(6.dp))
             Pill("Close", false, tight = true) { Qr.stopHosting(ctx.applicationContext) }
         }
@@ -2003,37 +2023,45 @@ private fun ScanFrame(modifier: Modifier = Modifier) {
 
 @Composable
 private fun QrReshuffleMatrix(bandLabel: String, modifier: Modifier = Modifier) {
-    val transition = rememberInfiniteTransition(label = "qr_shuffle")
-    val phase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 420, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "qr_phase",
-    )
+    var tick by remember { mutableStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(90)
+            tick++
+        }
+    }
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val cells = 9
-            val cell = size.minDimension / cells
-            val pad = cell * 0.14f
+        androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+            val cells = 15
+            val gap = 2.dp.toPx()
+            val cellSize = (size.minDimension - gap * (cells - 1)) / cells
+            val offsetX = (size.width - (cellSize * cells + gap * (cells - 1))) / 2f
+            val offsetY = (size.height - (cellSize * cells + gap * (cells - 1))) / 2f
             for (r in 0 until cells) {
                 for (c in 0 until cells) {
                     val isFinder = (r < 3 && c < 3) || (r < 3 && c >= cells - 3) || (r >= cells - 3 && c < 3)
-                    val hash = ((r * 31 + c * 17 + (phase * 11).toInt()) % 7)
-                    val drawCell = isFinder || hash < 3
+                    val hash = ((r * 31 + c * 17 + tick * 13) * 1103515245 + 12345) ushr 16
+                    val drawCell = if (isFinder) ((r == 0 || r == 2 || c == 0 || c == 2) || (r == 1 && c == 1))
+                    else (hash % 3 == 0)
                     if (drawCell) {
-                        drawRoundRect(
-                            color = Color.Black.copy(alpha = if (isFinder) 1f else 0.72f + 0.28f * phase),
-                            topLeft = Offset(c * cell + pad, r * cell + pad),
-                            size = Size(cell - pad * 2f, cell - pad * 2f),
-                            cornerRadius = CornerRadius(cell * 0.18f, cell * 0.18f),
+                        drawRect(
+                            color = if (isFinder) Color(0xFFE6E6E6) else Color(0xFF9E9E9E).copy(alpha = 0.72f),
+                            topLeft = androidx.compose.ui.geometry.Offset(
+                                offsetX + c * (cellSize + gap),
+                                offsetY + r * (cellSize + gap),
+                            ),
+                            size = androidx.compose.ui.geometry.Size(cellSize, cellSize),
                         )
                     }
                 }
             }
         }
-        Box(modifier = Modifier.background(Color.White, RoundedCornerShape(999.dp)).padding(horizontal = 10.dp, vertical = 4.dp)) { BasicText(text = "Switching to $bandLabel…", style = TextStyle(color = Color.Black)) }
+        Box(
+            modifier = Modifier
+                .background(Color.White, RoundedCornerShape(999.dp))
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+        ) {
+            BasicText(text = "Switching to $bandLabel...", style = TextStyle(color = Color.Black))
+        }
     }
 }
