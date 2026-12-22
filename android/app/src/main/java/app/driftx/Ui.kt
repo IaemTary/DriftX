@@ -132,6 +132,10 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import kotlin.math.PI
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.ui.geometry.Size
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 
 // ------------------------------------------------------------------ tokens (design/tokens.json)
 
