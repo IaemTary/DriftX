@@ -98,11 +98,12 @@ public sealed class StageModel
     public void ClearNodes() => Nodes.Clear();
 
     /// Call when the window resizes: moves Cx/Cy/W/H and re-aims anything Pose() pinned to the old size.
-    public void SetSize(double w, double h)
+        public void SetSize(double w, double h, double lift = 0)
     {
         if (w <= 0 || h <= 0) return;
-        if (Math.Abs(W - w) < 0.5 && Math.Abs(H - h) < 0.5) return;
-        W = w; H = h; Cx = w / 2; Cy = h / 2;
+        var newCy = h / 2 - lift;
+        if (Math.Abs(W - w) < 0.5 && Math.Abs(H - h) < 0.5 && Math.Abs(Cy - newCy) < 0.5) return;
+        W = w; H = h; Cx = w / 2; Cy = newCy;
         if (Mode is StageMode.Pin or StageMode.Ring) PeerY.Go(Cy - 146, "drop");
         for (var i = 0; i < Nodes.Count; i++)
         {

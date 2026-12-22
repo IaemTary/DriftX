@@ -111,6 +111,7 @@ public sealed partial class MainWindow : Window
     private double _visLeft = 600;
     private double _scale = 1, _largeW = 720, _largeH = 1000;
     private bool _isLarge = true;
+    private const double StageLift = 64;
 
     private Route _route = Route.Home;
     private Transfer? _focus;
@@ -217,16 +218,24 @@ public sealed partial class MainWindow : Window
         if (MaxButton != null) MaxButton.Content = "\u2750";
     }
 
-    private void ApplyPresetSize()
+        private void ApplyPresetSize()
     {
         if (_hwnd == 0) _hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         _scale = GetDpiForWindow(_hwnd) / 96.0;
         double w = _isLarge ? _largeW : 460;
         double h = _isLarge ? _largeH : 600;
         var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
+        var pos = AppWindow.Position;
+        var sz = AppWindow.Size;
+        double centerX = pos.X + sz.Width / 2.0;
+        double centerY = pos.Y + sz.Height / 2.0;
         int pw = (int)(w * _scale), ph = (int)(h * _scale);
         AppWindow.ResizeClient(new SizeInt32(pw, ph));
-        AppWindow.Move(new PointInt32(area.X + (area.Width - pw) / 2, area.Y + (area.Height - ph) / 2));
+        int newX = (int)Math.Round(centerX - pw / 2.0);
+        int newY = (int)Math.Round(centerY - ph / 2.0);
+        newX = Math.Max(area.X, Math.Min(newX, area.X + area.Width - pw));
+        newY = Math.Max(area.Y, Math.Min(newY, area.Y + area.Height - ph));
+        AppWindow.Move(new PointInt32(newX, newY));
     }
 
     // =========================================================================== core events
@@ -2334,7 +2343,7 @@ public sealed partial class MainWindow : Window
         _m.Reduced = _reducedCache;
         var wNow = Root.ActualWidth > 0 ? Root.ActualWidth : (StageCanvas.ActualWidth > 0 ? StageCanvas.ActualWidth : 380);
         var hNow = Root.ActualHeight > 0 ? Root.ActualHeight : (StageCanvas.ActualHeight > 0 ? StageCanvas.ActualHeight : 520);
-        _m.SetSize(wNow, hNow);
+        _m.SetSize(wNow, hNow, StageLift);
 
         var f = _focus;
         if (_route == Route.Transfer && f != null)
