@@ -86,8 +86,12 @@ object P2p {
                 override fun onFailure(r: Int) {
                     log("createGroup failed band=$band r=$r")
                     if (retry) {
-                        log("retrying createGroup with auto band (2.4 GHz fallback)")
-                        create(WifiP2pConfig.GROUP_OWNER_BAND_AUTO, false)
+                        val fallback = if (band == WifiP2pConfig.GROUP_OWNER_BAND_2GHZ)
+                            WifiP2pConfig.GROUP_OWNER_BAND_2GHZ
+                        else
+                            WifiP2pConfig.GROUP_OWNER_BAND_AUTO
+                        log("retrying createGroup with band=$fallback")
+                        create(fallback, false)
                     } else {
                         serving -= req
                         reply(null, "couldn't start a Wi-Fi Direct group ($r)")
@@ -102,8 +106,8 @@ object P2p {
                 answer(g)
             } else if (g != null) {
                 mgr.removeGroup(ch, object : WifiP2pManager.ActionListener {
-                    override fun onSuccess() { create() }
-                    override fun onFailure(r: Int) { create() }
+                    override fun onSuccess() { create(band, retry) }
+                    override fun onFailure(r: Int) { create(band, retry) }
                 })
             } else {
                 create()
@@ -241,8 +245,8 @@ object P2p {
             val cfg = WifiP2pConfig.Builder()
                 .setNetworkName(name)
                 .setPassphrase(pass)
-                .setGroupOperatingBand(WifiP2pConfig.GROUP_OWNER_BAND_5GHZ)
-                .enablePersistentMode(true)
+                .setGroupOperatingBand(preferredBand)
+                .enablePersistentMode(preferredBand == WifiP2pConfig.GROUP_OWNER_BAND_5GHZ)
                 .build()
             mgr.createGroup(ch, cfg, object : WifiP2pManager.ActionListener {
                 override fun onSuccess() {
