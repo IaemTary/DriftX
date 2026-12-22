@@ -46,7 +46,9 @@ object P2p {
         return name to pass
     }
 
-    fun serve(ctx: Context, req: Long, reply: (Creds?, String?) -> Unit) {
+    @Volatile var preferredBand: Int = WifiP2pConfig.GROUP_OWNER_BAND_5GHZ
+
+    fun serve(ctx: Context, req: Long, band: Int = preferredBand, reply: (Creds?, String?) -> Unit) {
         val mgr = ctx.getSystemService(WifiP2pManager::class.java) ?: return reply(null, "no Wi-Fi Direct")
         val ch = hostCh ?: mgr.initialize(ctx, Looper.getMainLooper(), null).also { hostCh = it }
         val (ssid, pass) = groupCreds(ctx)
@@ -72,7 +74,7 @@ object P2p {
                 }
             }
         }
-        fun create(band: Int = WifiP2pConfig.GROUP_OWNER_BAND_5GHZ, retry: Boolean = true) {
+        fun create(band: Int = band, retry: Boolean = true) {
             val builder = WifiP2pConfig.Builder()
                 .setNetworkName(ssid)
                 .setPassphrase(pass)
