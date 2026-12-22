@@ -1898,14 +1898,16 @@ private fun QrDisplayOverlay(modifier: Modifier = Modifier) {
                 val qrBg = Color(0xFFD4D4D4)
                 val encoded = remember(payload, Qr.using24Ghz) { Qr.encode(payload) }
                 val bmp = remember(encoded, Qr.using24Ghz) { Qr.generateQrBitmap(encoded, 768) }
-                Box(
-                    Modifier.fillMaxWidth(0.86f).aspectRatio(1f)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(qrBg),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (bmp != null) Image(bmp, contentDescription = "QR code", modifier = Modifier.fillMaxSize())
-                    else T("QR unavailable", 13.sp, Color(0xFF101010))
+                key(encoded, Qr.using24Ghz) {
+                    Box(
+                        Modifier.fillMaxWidth(0.86f).aspectRatio(1f)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(qrBg),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (bmp != null) Image(bmp, contentDescription = "QR code", modifier = Modifier.fillMaxSize())
+                        else T("QR unavailable", 13.sp, Color(0xFF101010))
+                    }
                 }
                 T(payload.name, 15.sp, p.fg, weight = 600, maxLines = 1)
                 T("Scan this on the other device", 12.sp, p.g1, maxLines = 1)
