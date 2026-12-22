@@ -134,8 +134,6 @@ import kotlinx.coroutines.launch
 import kotlin.math.PI
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.ui.geometry.Size
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 
 // ------------------------------------------------------------------ tokens (design/tokens.json)
 
@@ -2036,12 +2034,6 @@ private fun QrReshuffleMatrix(bandLabel: String, modifier: Modifier = Modifier) 
                 }
             }
         }
-        Surface(color = Color.White, shape = RoundedCornerShape(999.dp)) {
-            Text(
-                text = "Switching to $bandLabel…",
-                color = Color.Black,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-            )
-        }
+        Box(modifier = Modifier.background(Color.White, RoundedCornerShape(999.dp)).padding(horizontal = 10.dp, vertical = 4.dp)) { BasicText(text = "Switching to $bandLabel…", style = TextStyle(color = Color.Black)) }
     }
 }
