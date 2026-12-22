@@ -106,8 +106,8 @@ object P2p {
                 answer(g)
             } else if (g != null) {
                 mgr.removeGroup(ch, object : WifiP2pManager.ActionListener {
-                    override fun onSuccess() { create(band, retry) }
-                    override fun onFailure(r: Int) { create(band, retry) }
+                    override fun onSuccess() { create(band) }
+                    override fun onFailure(r: Int) { create(band) }
                 })
             } else {
                 create()
