@@ -113,6 +113,10 @@ public sealed partial class MainWindow : Window
     private bool _isLarge = true;
     private PointInt32? _largePos, _smallPos;
     private bool _presetChanging;
+    private DispatcherQueueTimer? _animTimer;
+    private double _animT;
+    private int _animFromX, _animFromY, _animFromW, _animFromH;
+    private int _animToX, _animToY, _animToW, _animToH;
     private const double StageLift = 64;
 
     private Route _route = Route.Home;
@@ -514,7 +518,8 @@ public sealed partial class MainWindow : Window
         Credits.Visibility = isSettings ? Visibility.Visible : Visibility.Collapsed;
         Credits.Text = "DriftX by IaemTary  ·  based on Drift by dan-el-7";
         Actions.Visibility = Visibility.Visible;
-        Sheet.Margin = new Thickness(0, 48, 0, isSettings ? 150 : (route == Route.Activity ? 56 : 44));
+        Sheet.Margin = new Thickness(0, 48, 0, isSettings ? 88 : (route == Route.Activity ? 56 : 44));
+        Footer.Padding = new Thickness(24, 0, 24, isSettings ? 12 : 70);
         if (sheet) { _sheetSig = ""; RenderSheet(); }
         RenderFooter(fresh: true);
         RenderDock();
@@ -2475,14 +2480,67 @@ public sealed partial class MainWindow : Window
     private void OnSettings(object sender, RoutedEventArgs e) => Go(Route.Settings);
     private void OnMinimize(object sender, RoutedEventArgs e) { if (AppWindow.Presenter is OverlappedPresenter p) p.Minimize(); }
 
+    private void StartPresetAnimation()
+    {
+        if (_hwnd == 0) _hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        _scale = GetDpiForWindow(_hwnd) / 96.0;
+        double tw = _isLarge ? _largeW : 460;
+        double th = _isLarge ? _largeH : 600;
+        int tpw = (int)Math.Round(tw * _scale), tph = (int)Math.Round(th * _scale);
+        var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
+        var want = _isLarge ? _largePos : _smallPos;
+        int tx, ty;
+        if (want is PointInt32 wp) { tx = wp.X; ty = wp.Y; }
+        else if (_largePos == null && _smallPos == null) { tx = area.X + (area.Width - tpw) / 2; ty = area.Y + (area.Height - tph) / 2; }
+        else { var pos0 = AppWindow.Position; var sz0 = AppWindow.Size; tx = (int)Math.Round(pos0.X + sz0.Width / 2.0 - tpw / 2.0); ty = (int)Math.Round(pos0.Y + sz0.Height / 2.0 - tph / 2.0); }
+        tx = Math.Max(area.X, Math.Min(tx, area.X + area.Width - tpw));
+        ty = Math.Max(area.Y, Math.Min(ty, area.Y + area.Height - tph));
+
+        var fromPos = AppWindow.Position;
+        double fwD = Root.ActualWidth * _scale;
+        double fhD = Root.ActualHeight * _scale;
+        if (fwD < 100 || fhD < 100) { fwD = AppWindow.Size.Width; fhD = AppWindow.Size.Height; }
+
+        _animFromX = fromPos.X; _animFromY = fromPos.Y;
+        _animFromW = (int)Math.Round(fwD); _animFromH = (int)Math.Round(fhD);
+        _animToX = tx; _animToY = ty; _animToW = tpw; _animToH = tph;
+        _animT = 0;
+        _presetChanging = true;
+
+        _animTimer?.Stop();
+        var t = _dq.CreateTimer();
+        t.Interval = TimeSpan.FromMilliseconds(15);
+        t.IsRepeating = true;
+        t.Tick += (_, _) =>
+        {
+            _animT += 15.0 / 220.0;
+            double e;
+            if (_animT >= 1) { e = 1; } else { var inv = 1 - _animT; e = 1 - inv * inv * inv; }
+            int cw = (int)Math.Round(_animFromW + (_animToW - _animFromW) * e);
+            int ch = (int)Math.Round(_animFromH + (_animToH - _animFromH) * e);
+            int x = (int)Math.Round(_animFromX + (_animToX - _animFromX) * e);
+            int y = (int)Math.Round(_animFromY + (_animToY - _animFromY) * e);
+            AppWindow.ResizeClient(new SizeInt32(cw, ch));
+            AppWindow.Move(new PointInt32(x, y));
+            if (_animT >= 1)
+            {
+                t.Stop();
+                _animTimer = null;
+                _presetChanging = false;
+                if (_isLarge) _largePos = new PointInt32(_animToX, _animToY); else _smallPos = new PointInt32(_animToX, _animToY);
+            }
+        };
+        _animTimer = t;
+        t.Start();
+    }
+
     private void OnMaximize(object sender, RoutedEventArgs e)
     {
+        if (_animTimer != null) { _animTimer.Stop(); _animTimer = null; _presetChanging = false; }
         if (_isLarge) _largePos = AppWindow.Position; else _smallPos = AppWindow.Position;
-        _presetChanging = true;
         _isLarge = !_isLarge;
-        ApplyPresetSize();
-        _presetChanging = false;
         if (MaxButton != null) MaxButton.Content = _isLarge ? "\u2750" : "\u25A1";
+        StartPresetAnimation();
         RenderFooter(false);
         if (_route == Route.Settings) { _sheetSig = ""; RenderSheet(); }
     }
