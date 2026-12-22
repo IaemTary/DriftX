@@ -840,7 +840,7 @@ private fun SettingsSheet(close: () -> Unit, onPage: (Boolean) -> Unit) {
                 P2p.resetPairing(ctx)
                 Drift.notice = Notice("Wi-Fi Direct reset", "The next PC that connects asks you once.")
             }
-            Setting("Trusted devices", if (Drift.trusted.isEmpty()) "None yet" else Drift.trusted.joinToString(", ") { it.name }, null, chevron = true) { page = "trusted" }
+            Setting("Trusted devices", if (Drift.trusted.isEmpty()) "None paired" else "${Drift.trusted.size} paired", null, chevron = true) { page = "trusted" }
             // Manual check: Found opens release notes; UpToDate / Error use the same notice strip as other settings.
             var wantCheckResult by remember { mutableStateOf(false) }
             LaunchedEffect(Updater.outcome, Updater.checking) {
