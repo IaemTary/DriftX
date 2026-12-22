@@ -78,7 +78,7 @@ object P2p {
             val builder = WifiP2pConfig.Builder()
                 .setNetworkName(ssid)
                 .setPassphrase(pass)
-                .enablePersistentMode(true)
+                .enablePersistentMode(band == WifiP2pConfig.GROUP_OWNER_BAND_5GHZ)
             if (band != WifiP2pConfig.GROUP_OWNER_BAND_AUTO) builder.setGroupOperatingBand(band)
             val cfg = builder.build()
             mgr.createGroup(ch, cfg, object : WifiP2pManager.ActionListener {
@@ -101,7 +101,16 @@ object P2p {
         }
         // ours already up (another transfer)? share it; anything else in the way goes first
         mgr.requestGroupInfo(ch) { g ->
-            if (g != null && g.isGroupOwner && g.networkName == ssid) {
+            val want2g = band == WifiP2pConfig.GROUP_OWNER_BAND_2GHZ
+            val want5g = band == WifiP2pConfig.GROUP_OWNER_BAND_5GHZ
+            val is2g = g != null && g.frequency in 2400..2500
+            val is5g = g != null && g.frequency >= 4900
+            val bandMatches = when {
+                want2g -> is2g
+                want5g -> is5g
+                else -> true
+            }
+            if (g != null && g.isGroupOwner && g.networkName == ssid && bandMatches) {
                 log("sharing the running group")
                 answer(g)
             } else if (g != null) {
@@ -110,7 +119,7 @@ object P2p {
                     override fun onFailure(r: Int) { create(band) }
                 })
             } else {
-                create()
+                create(band)
             }
         }
     }
