@@ -349,6 +349,7 @@ fun DriftUi() {
                                     val box = Drift.outbox
                                     if (box == null || box.uris.isEmpty()) {
                                         Drift.notice = Notice("Pick files first", "Choose the files you want to send, then scan the receiver's QR code.", lasting = false)
+android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ Drift.notice = null }, 4_000L)
                                     } else {
                                         Qr.scanning = true
                                     }
@@ -518,6 +519,7 @@ private fun Home() {
         Drift.readTree(tree) { uris, names ->
             if (uris.isEmpty()) {
                 Drift.notice = Notice("Empty folder", "That folder has no files to send.")
+android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ Drift.notice = null }, 4_000L)
             } else {
                 Drift.outbox = Outbox(uris, null, names, kinds = uris.map { "folder" })
                 Drift.scan(true)
@@ -839,6 +841,7 @@ private fun SettingsSheet(close: () -> Unit, onPage: (Boolean) -> Unit) {
             Setting("Wi-Fi Direct", "Reset pairing", "If a PC's direct link stops connecting. Your phone asks once more next time.") {
                 P2p.resetPairing(ctx)
                 Drift.notice = Notice("Wi-Fi Direct reset", "The next PC that connects asks you once.")
+android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ Drift.notice = null }, 4_000L)
             }
             Setting("Trusted devices", if (Drift.trusted.isEmpty()) "None paired" else "${Drift.trusted.size} paired", null, chevron = true) { page = "trusted" }
             // Manual check: Found opens release notes; UpToDate / Error use the same notice strip as other settings.
@@ -853,10 +856,12 @@ private fun SettingsSheet(close: () -> Unit, onPage: (Boolean) -> Unit) {
                     Updater.Outcome.UpToDate -> {
                         wantCheckResult = false
                         Drift.notice = Notice("You're up to date", "DriftX v${Updater.current} is the latest release.")
+android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ Drift.notice = null }, 4_000L)
                     }
                     Updater.Outcome.Error -> {
                         wantCheckResult = false
                         Drift.notice = Notice("Couldn't check for updates", "Check that you're online and try again.")
+android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ Drift.notice = null }, 4_000L)
                     }
                     null -> { }
                 }
@@ -1138,6 +1143,7 @@ private fun NoticeCard() {
         if (n != null) shown.value = n
         val cur = shown.value ?: return@AnimatedVisibility
         LaunchedEffect(cur) { if (!cur.lasting) { delay(5000); if (Drift.notice == cur) Drift.notice = null } }
+android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ Drift.notice = null }, 4_000L)
         Row(
             Modifier.padding(top = 56.dp, start = 16.dp, end = 16.dp).fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp)).background(p.bg).border(1.dp, p.g2, RoundedCornerShape(14.dp))
@@ -1151,6 +1157,7 @@ private fun NoticeCard() {
                 cur.action?.let { (label, run) -> Spacer(Modifier.height(6.dp)); Pill(label, primary = true, tight = true) { run() } }
             }
             T("×", 18.sp, p.g1, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { Drift.notice = null }.padding(horizontal = 6.dp))
+android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ Drift.notice = null }, 4_000L)
         }
     }
 }
@@ -1755,6 +1762,7 @@ private fun openSavedUri(ctx: Context, uri: Uri, name: String) {
         val direct = Intent(target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { ctx.startActivity(direct) }.onFailure {
             Drift.notice = Notice("Can't open $name", it.message)
+android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ Drift.notice = null }, 4_000L)
         }
         return
     }
@@ -1763,6 +1771,7 @@ private fun openSavedUri(ctx: Context, uri: Uri, name: String) {
     chooser.clipData = ClipData.newRawUri("", uri)
     runCatching { ctx.startActivity(chooser) }.onFailure {
         Drift.notice = Notice("Can't open $name", it.message)
+android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ Drift.notice = null }, 4_000L)
     }
 }
 
@@ -1924,7 +1933,7 @@ private fun QrDisplayOverlay(modifier: Modifier = Modifier) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Pill(
-                if (Qr.using24Ghz) "Try 5 GHz" else "Try 2.4 GHz",
+                if (Qr.using24Ghz) if (P2p.supports5GHz(ctx)) "Try 5 GHz" else "5 GHz unsupported" else "Try 2.4 GHz",
                 false,
                 tight = true,
             ) { if (!Qr.switchingBand) Qr.toggleBand(ctx.applicationContext) }
@@ -1944,6 +1953,7 @@ private fun QrScannerOverlay(onScanned: (String) -> Unit, onClose: () -> Unit) {
         hasPermission = granted
         if (!granted) {
             Drift.notice = Notice("Camera permission needed", "Allow camera access to scan QR codes.", lasting = false)
+android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ Drift.notice = null }, 4_000L)
             onClose()
         }
     }

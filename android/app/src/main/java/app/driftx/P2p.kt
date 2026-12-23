@@ -46,12 +46,43 @@ object P2p {
         return name to pass
     }
 
+    private var noticeClear: Runnable? = null
+
+    fun postNotice(msg: String?, durationMs: Long = 4_000L) {
+        noticeClear?.let { main.removeCallbacks(it) }
+        noticeClear = null
+        Drift.notice = msg
+        if (msg != null && durationMs > 0L) {
+            val r = Runnable {
+                if (Drift.notice == msg) { Drift.notice = null; noticeClear = null }
+                noticeClear = null
+            }
+            noticeClear = r
+            main.postDelayed(r, durationMs)
+        }
+    }
+
     fun supports5GHz(ctx: Context): Boolean {
         val wm = ctx.getSystemService(android.net.wifi.WifiManager::class.java) ?: return false
-        return wm.is5GHzBandSupported
+        if (!wm.is5GHzBandSupported) return false
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            val mgr = ctx.getSystemService(WifiP2pManager::class.java)
+            if (mgr != null) {
+                val ok = runCatching {
+                    val m = mgr.javaClass.getMethod("isBandSupported", Int::class.javaPrimitiveType)
+                    m.invoke(mgr, WifiP2pConfig.GROUP_OWNER_BAND_5GHZ) as? Boolean
+                }.getOrNull()
+                if (ok == false) return false
+            }
+        }
+        return true
     }
 
     @Volatile var preferredBand: Int = WifiP2pConfig.GROUP_OWNER_BAND_5GHZ
+
+    fun defaultBand(ctx: Context): Int =
+        if (supports5GHz(ctx)) WifiP2pConfig.GROUP_OWNER_BAND_5GHZ
+        else WifiP2pConfig.GROUP_OWNER_BAND_2GHZ
 
     fun serve(ctx: Context, req: Long, band: Int = preferredBand, reply: (Creds?, String?) -> Unit) {
         val mgr = ctx.getSystemService(WifiP2pManager::class.java) ?: return reply(null, "no Wi-Fi Direct")
@@ -64,7 +95,7 @@ object P2p {
         val t0 = System.currentTimeMillis()
         fun log(m: String) = Log.i(TAG, "%5.1fs serve %d: %s".format((System.currentTimeMillis() - t0) / 1000f, req, m))
         serving += req
-        Drift.notice = null
+        postNotice(null, 0L)
         closeLater?.let { main.removeCallbacks(it); closeLater = null } // the warm group is wanted again
 
         fun answer(g: android.net.wifi.p2p.WifiP2pGroup) {

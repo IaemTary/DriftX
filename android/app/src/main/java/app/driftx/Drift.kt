@@ -217,7 +217,7 @@ object Drift {
         DeviceKey.secretHex(app)?.let { cfg.put("device_secret", it) }
         started = c.start(cfg)
         if (started) show(if (prefs.getBoolean("always_visible", false)) Visibility.Always else Visibility.TenMinutes)
-        else notice = Notice("DriftX couldn't start", "Restart the app.", lasting = true)
+        else notice = Notice("DriftX couldn't start", "Restart the app.")
         if (!allFilesAccess) {
             notice = Notice(
                 "Save straight to DriftX folder",
@@ -605,7 +605,7 @@ object Drift {
     }
 
     fun qrHost(on: Boolean, band24: Boolean = false) {
-        P2p.preferredBand = if (band24) android.net.wifi.p2p.WifiP2pConfig.GROUP_OWNER_BAND_2GHZ else android.net.wifi.p2p.WifiP2pConfig.GROUP_OWNER_BAND_5GHZ
+        P2p.preferredBand = if (band24) android.net.wifi.p2p.WifiP2pConfig.GROUP_OWNER_BAND_2GHZ else P2p.defaultBand(app)
         cmd("qr_host", "on" to on, "band" to if (band24) "2g" else "5g")
     }
 
@@ -640,7 +640,7 @@ object Drift {
                     t.state = TState.Declined
                     Notices.remove(app, t.share)
                 } else {
-                    notice = Notice("Not enough space", "Need ${size(t.total)} but only ${size(free)} free in the destination.", lasting = true)
+                    notice = Notice("Not enough space", "Need ${size(t.total)} but only ${size(free)} free in the destination.")
                 }
                 return
             }
@@ -666,7 +666,7 @@ object Drift {
         if (m == "bluetooth" && t.total >= 20_000_000L && !t.warnedBt) {
             t.warnedBt = true
             t.warnedSlow = true
-            notice = Notice("Using Bluetooth (slow)", "Wi-Fi Direct didn't connect. Cancel and retry after turning Wi-Fi on for both devices.", lasting = true, action = "Cancel" to { cancel(t) })
+            notice = Notice("Using Bluetooth (slow)", "Wi-Fi Direct didn't connect. Cancel and retry after turning Wi-Fi on for both devices.", action = "Cancel" to { cancel(t) })
             return
         }
         if ((m == "direct" || m == "phone_hosted") && !t.warnedCoChannel) {
@@ -676,7 +676,7 @@ object Drift {
             val onWifi = wifi?.isWifiEnabled == true && info != null && info.networkId != -1 && info.ssid != null && info.ssid != "<unknown ssid>"
             if (onWifi) {
                 t.warnedCoChannel = true
-                notice = Notice("Phone is on Wi-Fi and Wi-Fi Direct", "Both share the radio, so speed may be halved. Disconnect from your Wi-Fi network for full speed.", lasting = true, action = "Wi-Fi settings" to { runCatching { app.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } })
+                notice = Notice("Phone is on Wi-Fi and Wi-Fi Direct", "Both share the radio, so speed may be halved. Disconnect from your Wi-Fi network for full speed.", action = "Wi-Fi settings" to { runCatching { app.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } })
             }
         }
     }
@@ -695,7 +695,7 @@ object Drift {
                 lasting = true, action = "Turn on" to { notice = null; open(Settings.Panel.ACTION_WIFI) })
             hotspotOn() -> Notice("Your hotspot is on", "It blocks a direct link, so this is on Bluetooth. Turn it off, or connect the PC to it.",
                 lasting = true, action = "Hotspot" to { notice = null; if (open("android.settings.TETHER_SETTINGS").isFailure) open(Settings.ACTION_WIRELESS_SETTINGS) })
-            else -> Notice("Still on Bluetooth", "If you're asked to connect to ${t.peer}, accept it for a direct link. Otherwise check Wi-Fi is on on both devices.", lasting = true)
+            else -> Notice("Still on Bluetooth", "If you're asked to connect to ${t.peer}, accept it for a direct link. Otherwise check Wi-Fi is on on both devices.")
         }
     }
 
@@ -1044,7 +1044,7 @@ object Drift {
                     cmd("p2p_hosted", "req" to req, "ssid" to c?.ssid, "password" to c?.password,
                         "device_name" to c?.deviceName, "frequency" to c?.frequency, "error" to err)
                     if (err == null && c != null && c.frequency in 2400..2500 && notice == null) {
-                        notice = Notice(if (P2p.preferredBand == android.net.wifi.p2p.WifiP2pConfig.GROUP_OWNER_BAND_5GHZ) "Wi-Fi Direct on 5 GHz" else "Wi-Fi Direct on 2.4 GHz", "5 GHz is faster. If speed is low, try again.", lasting = true)
+                        notice = Notice(if (c.frequency >= 4900) "Wi-Fi Direct on 5 GHz" else "Wi-Fi Direct on 2.4 GHz", "5 GHz is faster. If speed is low, try again.")
                     }
                 }
             }
@@ -1071,7 +1071,7 @@ object Drift {
                 if (Qr.hosting && (text.contains("QR", ignoreCase = true) || text.contains("Wi-Fi Direct", ignoreCase = true))) {
                     Qr.onHostingStopped()
                 }
-                notice = Notice(text, detail, lasting = true, action = "Share log" to { shareLog(app) })
+                notice = Notice(text, detail, action = "Share log" to { shareLog(app) })
             }
             "device_found" -> {
                 val d = Device(e.getString("id"), e.optString("name"), e.optString("kind"), e.optBoolean("drift"))
@@ -1159,7 +1159,7 @@ object Drift {
             "done" -> if (find(share) == null) {
                 sendsByShare.remove(share)?.release() ?: pendingSends.removeFirstOrNull()?.let { p ->
                     p.release()
-                    if (e.optString("outcome") == "failed") notice = Notice("Couldn't send", e.optString("error").ifEmpty { null }, lasting = true, action = "Share log" to { shareLog(app) })
+                    if (e.optString("outcome") == "failed") notice = Notice("Couldn't send", e.optString("error").ifEmpty { null }, action = "Share log" to { shareLog(app) })
                 }
                 VisibleService.transferChanged()
             } else find(share)?.let { t ->
