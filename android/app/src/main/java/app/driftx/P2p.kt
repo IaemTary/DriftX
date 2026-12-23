@@ -51,11 +51,13 @@ object P2p {
     fun postNotice(msg: String?, durationMs: Long = 4_000L) {
         noticeClear?.let { main.removeCallbacks(it) }
         noticeClear = null
-        Drift.notice = msg
+        Drift.notice = msg?.let { Notice(it, null) }
         if (msg != null && durationMs > 0L) {
             val r = Runnable {
-                if (Drift.notice == msg) { Drift.notice = null; noticeClear = null }
-                noticeClear = null
+                if (Drift.notice?.title == msg) {
+                    Drift.notice = null
+                    noticeClear = null
+                }
             }
             noticeClear = r
             main.postDelayed(r, durationMs)
