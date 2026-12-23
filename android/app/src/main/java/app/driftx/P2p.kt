@@ -34,6 +34,7 @@ object P2p {
     private var hostCh: WifiP2pManager.Channel? = null
     private val serving = mutableSetOf<Long>()
     private var listenWatch: Runnable? = null
+    private var serveGen: Long = 0L
 
     /** Name and passphrase for our saved group, made once per install. */
     private fun groupCreds(ctx: Context): Pair<String, String> {
@@ -94,6 +95,7 @@ object P2p {
             return reply(null, "This phone does not support 5 GHz Wi-Fi Direct")
         }
         val (ssid, pass) = groupCreds(ctx)
+        val gen = ++serveGen
         val t0 = System.currentTimeMillis()
         fun log(m: String) = Log.i(TAG, "%5.1fs serve %d: %s".format((System.currentTimeMillis() - t0) / 1000f, req, m))
         serving += req
@@ -117,7 +119,7 @@ object P2p {
                 }
             }
         }
-        fun create(band: Int = preferredBand, retry: Boolean = true) {
+        fun create(band: Int = preferredBand, retry: Boolean = true, attempt: Int = 0) {
             val builder = WifiP2pConfig.Builder()
                 .setNetworkName(ssid)
                 .setPassphrase(pass)
@@ -131,7 +133,7 @@ object P2p {
                     if (r == WifiP2pManager.BUSY && retry) {
                         log("p2p busy; removing group and retrying band=$band in 1200ms")
                         mgr.removeGroup(ch, null)
-                        main.postDelayed({ create(band, false) }, 1200L)
+                        main.postDelayed({ create(band, false, attempt) }, 1200L)
                         return
                     }
                     if (retry) {
