@@ -173,12 +173,12 @@ private fun Pill(label: String, primary: Boolean = false, soft: Boolean = false,
     Box(
         modifier
             .graphicsLayer { scaleX = s; scaleY = s }
-            .clip(RoundedCornerShape(50))
+            .clip(RoundedCornerShape(12.dp))
             .then(
                 when {
                     primary -> Modifier.background(p.fg)
                     soft -> Modifier.background(p.g2)
-                    else -> Modifier.border(1.dp, p.g2, RoundedCornerShape(50))
+                    else -> Modifier.border(1.dp, p.g2, RoundedCornerShape(12.dp))
                 }
             )
             .clickable(src, null, onClick = onClick)
@@ -324,7 +324,7 @@ fun DriftUi() {
                     }
                     Spacer(Modifier.weight(1f))
                     StatusLine(r)
-                    T(if (settings) "Close" else "Settings", 13.sp, p.g1, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { settings = !settings }.padding(8.dp))
+                    T(if (settings) "Close" else "Settings", 13.sp, p.g1, modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { settings = !settings }.padding(8.dp))
                 }
                 if (r == Route.Home && Updater.showBanner) UpdateBar { updatePopup = true }
                 Box(Modifier.fillMaxWidth().weight(1f).onGloballyPositioned { c ->
@@ -349,7 +349,6 @@ fun DriftUi() {
                                     val box = Drift.outbox
                                     if (box == null || box.uris.isEmpty()) {
                                         Drift.notice = Notice("Pick files first", "Choose the files you want to send, then scan the receiver's QR code.", lasting = false)
-android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ Drift.notice = null }, 4_000L)
                                     } else {
                                         Qr.scanning = true
                                     }
@@ -519,7 +518,6 @@ private fun Home() {
         Drift.readTree(tree) { uris, names ->
             if (uris.isEmpty()) {
                 Drift.notice = Notice("Empty folder", "That folder has no files to send.")
-android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ Drift.notice = null }, 4_000L)
             } else {
                 Drift.outbox = Outbox(uris, null, names, kinds = uris.map { "folder" })
                 Drift.scan(true)
@@ -621,7 +619,7 @@ private fun Pick() {
 @Composable
 private fun HistoryLink(slot: Modifier) {
     val p = LocalPal.current
-    Box(slot.clip(RoundedCornerShape(50)).clickable { historyOpen = true }.padding(vertical = 11.dp), contentAlignment = Alignment.Center) {
+    Box(slot.clip(RoundedCornerShape(12.dp)).clickable { historyOpen = true }.padding(vertical = 11.dp), contentAlignment = Alignment.Center) {
         T("History ›", 14.sp, p.g1, weight = 500)
     }
 }
@@ -811,7 +809,7 @@ private fun SettingsSheet(close: () -> Unit, onPage: (Boolean) -> Unit) {
                 modifier = if (page == "main") Modifier else Modifier.clip(RoundedCornerShape(8.dp)).clickable { page = "main" })
             Spacer(Modifier.weight(1f))
             T(if (page == "main") "Close" else "Back", 13.sp, p.g1,
-                modifier = Modifier.clip(RoundedCornerShape(50)).clickable { if (page == "main") close() else page = "main" }.padding(8.dp))
+                modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { if (page == "main") close() else page = "main" }.padding(8.dp))
         }
         if (page == "main") {
             NameSetting()
@@ -841,7 +839,6 @@ private fun SettingsSheet(close: () -> Unit, onPage: (Boolean) -> Unit) {
             Setting("Wi-Fi Direct", "Reset pairing", "If a PC's direct link stops connecting. Your phone asks once more next time.") {
                 P2p.resetPairing(ctx)
                 Drift.notice = Notice("Wi-Fi Direct reset", "The next PC that connects asks you once.")
-android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ Drift.notice = null }, 4_000L)
             }
             Setting("Trusted devices", if (Drift.trusted.isEmpty()) "None paired" else "${Drift.trusted.size} paired", null, chevron = true) { page = "trusted" }
             // Manual check: Found opens release notes; UpToDate / Error use the same notice strip as other settings.
@@ -856,12 +853,10 @@ android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ Drift.notice
                     Updater.Outcome.UpToDate -> {
                         wantCheckResult = false
                         Drift.notice = Notice("You're up to date", "DriftX v${Updater.current} is the latest release.")
-android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ Drift.notice = null }, 4_000L)
                     }
                     Updater.Outcome.Error -> {
                         wantCheckResult = false
                         Drift.notice = Notice("Couldn't check for updates", "Check that you're online and try again.")
-android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ Drift.notice = null }, 4_000L)
                     }
                     null -> { }
                 }
@@ -875,7 +870,7 @@ android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ Drift.notice
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     T("DriftX $version", 12.sp, p.g1, mono = true, tracking = 0.04.em)
                     T("  ·  ", 12.sp, p.g2)
-                    T("Share log", 12.sp, p.g1, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { Drift.shareLog(ctx) }.padding(vertical = 6.dp))
+                    T("Share log", 12.sp, p.g1, modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { Drift.shareLog(ctx) }.padding(vertical = 6.dp))
                 }
                 T("DriftX by IaemTary  ·  based on Drift by dan-el-7", 12.sp, p.g2)
             }
@@ -975,10 +970,10 @@ private fun SavingFolderDialog(onDismiss: () -> Unit) {
                 val selected = Drift.saveTree == null && Drift.savePreset == key
                 Box(
                     Modifier.fillMaxWidth().height(50.dp)
-                        .clip(RoundedCornerShape(50))
+                        .clip(RoundedCornerShape(12.dp))
                         .then(
                             if (selected) Modifier.background(p.fg)
-                            else Modifier.border(1.dp, p.g2, RoundedCornerShape(50))
+                            else Modifier.border(1.dp, p.g2, RoundedCornerShape(12.dp))
                         )
                         .clickable { Drift.savePresetTo(key) },
                     contentAlignment = Alignment.Center,
@@ -996,7 +991,7 @@ private fun SavingFolderDialog(onDismiss: () -> Unit) {
             if (count < 4) {
                 Box(
                     Modifier.fillMaxWidth().height(50.dp)
-                        .clip(RoundedCornerShape(50))
+                        .clip(RoundedCornerShape(12.dp))
                         .then(Modifier.dashedBorder(p.g2, 1.dp, 10.dp, 7.dp))
                         .clickable { pickFolder.launch(null) },
                     contentAlignment = Alignment.Center,
@@ -1008,10 +1003,10 @@ private fun SavingFolderDialog(onDismiss: () -> Unit) {
                 val selected = Drift.saveTree?.toString() == cf.uri
                 Box(
                     Modifier.fillMaxWidth().height(50.dp)
-                        .clip(RoundedCornerShape(50))
+                        .clip(RoundedCornerShape(12.dp))
                         .then(
                             if (selected) Modifier.background(p.fg)
-                            else Modifier.border(1.dp, p.g2, RoundedCornerShape(50))
+                            else Modifier.border(1.dp, p.g2, RoundedCornerShape(12.dp))
                         )
                         .clickable { Drift.selectCustomFolder(cf.uri) },
                     contentAlignment = Alignment.Center,
@@ -1023,7 +1018,7 @@ private fun SavingFolderDialog(onDismiss: () -> Unit) {
                     )
                     Box(
                         Modifier.align(Alignment.CenterEnd).padding(end = 6.dp).size(36.dp)
-                            .clip(RoundedCornerShape(50))
+                            .clip(RoundedCornerShape(12.dp))
                             .clickable { Drift.removeCustomFolder(cf.uri) },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -1143,7 +1138,6 @@ private fun NoticeCard() {
         if (n != null) shown.value = n
         val cur = shown.value ?: return@AnimatedVisibility
         LaunchedEffect(cur) { if (!cur.lasting) { delay(5000); if (Drift.notice == cur) Drift.notice = null } }
-android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ Drift.notice = null }, 4_000L)
         Row(
             Modifier.padding(top = 56.dp, start = 16.dp, end = 16.dp).fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp)).background(p.bg).border(1.dp, p.g2, RoundedCornerShape(14.dp))
@@ -1156,8 +1150,7 @@ android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ Drift.notice
                 cur.detail?.let { T(it, 12.5.sp, p.g1) }
                 cur.action?.let { (label, run) -> Spacer(Modifier.height(6.dp)); Pill(label, primary = true, tight = true) { run() } }
             }
-            T("×", 18.sp, p.g1, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { Drift.notice = null }.padding(horizontal = 6.dp))
-android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ Drift.notice = null }, 4_000L)
+            T("×", 18.sp, p.g1, modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { Drift.notice = null }.padding(horizontal = 6.dp))
         }
     }
 }
@@ -1251,7 +1244,7 @@ private fun AppsSheet(close: () -> Unit) {
         Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             T("Apps", 17.sp, weight = 600, tracking = (-0.02).em)
             Spacer(Modifier.weight(1f))
-            T("Close", 13.sp, p.g1, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { close() }.padding(8.dp))
+            T("Close", 13.sp, p.g1, modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { close() }.padding(8.dp))
         }
         if (list == null) {
             T("Loading…", 13.sp, p.g1, modifier = Modifier.padding(top = 24.dp))
@@ -1289,7 +1282,7 @@ private fun AppsSheet(close: () -> Unit) {
                                 icon?.let { Image(it, null, Modifier.size(46.dp)) }
                                 if (on) {
                                     Box(
-                                        Modifier.align(Alignment.TopEnd).size(16.dp).clip(RoundedCornerShape(50)).background(p.fg),
+                                        Modifier.align(Alignment.TopEnd).size(16.dp).clip(RoundedCornerShape(12.dp)).background(p.fg),
                                         contentAlignment = Alignment.Center,
                                     ) { T("✓", 9.sp, p.bg, weight = 700) }
                                 }
@@ -1307,7 +1300,7 @@ private fun AppsSheet(close: () -> Unit) {
             ) {
                 if (!searchOpen) {
                     Row(
-                        Modifier.clip(RoundedCornerShape(50)).border(1.dp, p.g2, RoundedCornerShape(50))
+                        Modifier.clip(RoundedCornerShape(12.dp)).border(1.dp, p.g2, RoundedCornerShape(12.dp))
                             .clickable { searchOpen = true }
                             .padding(horizontal = 16.dp, vertical = 11.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1319,12 +1312,12 @@ private fun AppsSheet(close: () -> Unit) {
                     Spacer(Modifier.weight(1f))
                 } else {
                     Row(
-                        Modifier.weight(1f).clip(RoundedCornerShape(50)).background(p.fg.copy(alpha = 0.08f))
-                            .border(1.dp, p.g2, RoundedCornerShape(50)).padding(horizontal = 4.dp, vertical = 2.dp),
+                        Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(p.fg.copy(alpha = 0.08f))
+                            .border(1.dp, p.g2, RoundedCornerShape(12.dp)).padding(horizontal = 4.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
-                            Modifier.size(32.dp).clip(RoundedCornerShape(50)).clickable {
+                            Modifier.size(32.dp).clip(RoundedCornerShape(12.dp)).clickable {
                                 if (query.isNotEmpty()) query = "" else { searchOpen = false; focusManager.clearFocus() }
                             },
                             contentAlignment = Alignment.Center,
@@ -1345,7 +1338,7 @@ private fun AppsSheet(close: () -> Unit) {
                         }
                         if (query.isNotEmpty()) {
                             Box(
-                                Modifier.size(30.dp).clip(RoundedCornerShape(50)).clickable { query = "" },
+                                Modifier.size(30.dp).clip(RoundedCornerShape(12.dp)).clickable { query = "" },
                                 contentAlignment = Alignment.Center,
                             ) { CloseIcon(p.g1, Modifier.size(11.dp)) }
                         }
@@ -1504,9 +1497,9 @@ private fun HistorySheet(close: () -> Unit) {
             T("History", 17.sp, weight = 600, tracking = (-0.02).em)
             Spacer(Modifier.weight(1f))
             if (History.items.isNotEmpty()) {
-                T("Clear", 13.sp, p.g1, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { History.clear(); open = null }.padding(8.dp))
+                T("Clear", 13.sp, p.g1, modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { History.clear(); open = null }.padding(8.dp))
             }
-            T("Close", 13.sp, p.g1, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { close() }.padding(8.dp))
+            T("Close", 13.sp, p.g1, modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { close() }.padding(8.dp))
         }
         if (History.items.isEmpty()) {
             T("Nothing yet. What you send and receive shows up here.", 13.sp, p.g1, modifier = Modifier.padding(top = 24.dp))
@@ -1634,11 +1627,11 @@ private fun UpdateBar(openNotes: () -> Unit) {
                 T(updateStatus(), 12.sp, p.g1, maxLines = 1)
             }
             Box(
-                Modifier.size(28.dp).clip(RoundedCornerShape(50)).background(p.fg.copy(alpha = 0.14f)).clickable { openNotes() },
+                Modifier.size(28.dp).clip(RoundedCornerShape(12.dp)).background(p.fg.copy(alpha = 0.14f)).clickable { openNotes() },
                 contentAlignment = Alignment.Center,
             ) { T("i", 13.sp, weight = 700) }
             if (phase == Updater.Phase.Available) {
-                T("Skip", 13.sp, p.g1, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { Updater.skip() }.padding(horizontal = 10.dp, vertical = 8.dp))
+                T("Skip", 13.sp, p.g1, modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { Updater.skip() }.padding(horizontal = 10.dp, vertical = 8.dp))
             }
             when (phase) {
                 Updater.Phase.Available -> Pill("Update", primary = true, tight = true) { Updater.download() }
@@ -1646,7 +1639,7 @@ private fun UpdateBar(openNotes: () -> Unit) {
                 Updater.Phase.Ready -> Pill("Install", primary = true, tight = true) { Updater.install() }
                 else -> {}
             }
-            T("×", 22.sp, p.g1, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { Updater.dismiss() }.padding(horizontal = 10.dp, vertical = 2.dp))
+            T("×", 22.sp, p.g1, modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { Updater.dismiss() }.padding(horizontal = 10.dp, vertical = 2.dp))
         }
         if (phase == Updater.Phase.Downloading) UpdateLine(Updater.progress, Modifier.padding(end = 8.dp))
     }
@@ -1676,7 +1669,7 @@ private fun UpdateSheet(close: () -> Unit) {
                     T("Release notes", 17.sp, weight = 600, tracking = (-0.02).em)
                     T("DriftX ${i.version} · ${size(i.size)}", 12.sp, p.g1)
                 }
-                T("×", 24.sp, p.g1, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { close() }.padding(horizontal = 10.dp))
+                T("×", 24.sp, p.g1, modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { close() }.padding(horizontal = 10.dp))
             }
             Column(Modifier.heightIn(max = 320.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
                 T(releaseNotesText(i.notes), 13.sp, p.g1)
@@ -1762,7 +1755,6 @@ private fun openSavedUri(ctx: Context, uri: Uri, name: String) {
         val direct = Intent(target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { ctx.startActivity(direct) }.onFailure {
             Drift.notice = Notice("Can't open $name", it.message)
-android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ Drift.notice = null }, 4_000L)
         }
         return
     }
@@ -1771,7 +1763,6 @@ android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ Drift.notice
     chooser.clipData = ClipData.newRawUri("", uri)
     runCatching { ctx.startActivity(chooser) }.onFailure {
         Drift.notice = Notice("Can't open $name", it.message)
-android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ Drift.notice = null }, 4_000L)
     }
 }
 
@@ -1823,8 +1814,8 @@ private fun QrCircleButton(label: String, onClick: () -> Unit, icon: @Composable
     val p = LocalPal.current
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(
-            Modifier.size(56.dp).clip(RoundedCornerShape(50))
-                .border(1.dp, p.g2, RoundedCornerShape(50))
+            Modifier.size(56.dp).clip(RoundedCornerShape(12.dp))
+                .border(1.dp, p.g2, RoundedCornerShape(12.dp))
                 .clickable(onClick = onClick),
             contentAlignment = Alignment.Center,
         ) { icon(p.fg) }
@@ -1953,7 +1944,6 @@ private fun QrScannerOverlay(onScanned: (String) -> Unit, onClose: () -> Unit) {
         hasPermission = granted
         if (!granted) {
             Drift.notice = Notice("Camera permission needed", "Allow camera access to scan QR codes.", lasting = false)
-android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ Drift.notice = null }, 4_000L)
             onClose()
         }
     }
@@ -2001,7 +1991,7 @@ android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ Drift.notice
             verticalAlignment = Alignment.CenterVertically,
         ) {
             T("←  Scan QR", 16.sp, Color.White, weight = 600,
-                modifier = Modifier.clip(RoundedCornerShape(50)).clickable { onClose() }.padding(8.dp))
+                modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { onClose() }.padding(8.dp))
         }
         // Hint at bottom
         Box(Modifier.fillMaxWidth().padding(bottom = 48.dp).align(Alignment.BottomCenter), contentAlignment = Alignment.Center) {
