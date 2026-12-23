@@ -1061,8 +1061,10 @@ object Drift {
                     cmd("p2p_hosted", "req" to req, "ssid" to c?.ssid, "password" to c?.password,
                         "device_name" to c?.deviceName, "frequency" to c?.frequency, "error" to err)
                     if (err == null && c != null) pendingQrOutbox?.let { outbox = outbox ?: it }
-                    if (err == null && c != null && c.frequency in 2400..2500 && notice == null) {
-                        notice = Notice(if (c.frequency >= 4900) "Wi-Fi Direct on 5 GHz" else "Wi-Fi Direct on 2.4 GHz", "5 GHz is faster. If speed is low, try again.")
+                    if (err == null && c != null && c.frequency > 0) {
+                        val bandLabel = if (c.frequency >= 4900) "5 GHz" else "2.4 GHz"
+                        val detail = if (c.frequency >= 4900) "Switched to 5 GHz Wi-Fi Direct." else "5 GHz is faster. If speed is low, try again."
+                        notice = Notice("Wi-Fi Direct on $bandLabel", detail)
                     }
                 }
             }
