@@ -284,7 +284,7 @@ fun DriftUi() {
     // back from a finished transfer dismisses it
     val panelPeek = rememberBackPeek(!settings && (r == Route.Pick || r is Route.Done || r is Route.Xfer)) {
         when (r) {
-            Route.Pick -> { Drift.outbox = null; Drift.scan(false) }
+            Route.Pick -> { Drift.outbox = null; Drift.scan(false); Qr.releaseJoin(qrAppCtx) }
             is Route.Xfer -> hidden += r.t.share
             is Route.Done -> { dismissed += r.t.share; Drift.reannounce() }
             else -> {}
@@ -571,6 +571,7 @@ private fun Running() {
 @Composable
 private fun Pick() {
     val p = LocalPal.current
+    val appCtx = LocalContext.current.applicationContext
     Drift.outbox ?: return
     Running()
     // as on the desktop: the devices are drops on the stage, named under each one; tap one to send
@@ -599,7 +600,7 @@ private fun Pick() {
     // the same two rows as Home, so nothing moves or disappears once you've picked something
     val w = Modifier.width(96.dp)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Pill("Cancel", modifier = w) { Drift.outbox = null; Drift.scan(false) }
+        Pill("Cancel", modifier = w) { Drift.outbox = null; Drift.scan(false); Qr.releaseJoin(appCtx) }
         if (Drift.outbox?.text == null) {
             Pill("Add media", modifier = w, tight = true) { moreMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
             Pill("Add apps", modifier = w, tight = true) { appsOpen = true }
