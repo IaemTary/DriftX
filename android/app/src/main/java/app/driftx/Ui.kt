@@ -1925,10 +1925,16 @@ private fun QrDisplayOverlay(modifier: Modifier = Modifier) {
         ) {
             val no5g = !P2p.supports5GHz(ctx)
             Pill(
-                if (no5g)else if (Qr.using24Ghz) "Try 5 GHz" else "Try 2.4 GHz",,
+                if (no5g) "5 GHz (Unsupported)" else if (Qr.using24Ghz) "Try 5 GHz" else "Try 2.4 GHz",
                 false,
                 tight = true,
-            ) { if (!Qr.switchingBand) Qr.toggleBand(ctx.applicationContext) }
+            ) {
+                if (no5g) {
+                    Drift.notice = Notice("5 GHz unavailable", "This phone's Wi-Fi Direct hardware only supports 2.4 GHz.")
+                } else if (!Qr.switchingBand) {
+                    Qr.toggleBand(ctx.applicationContext)
+                }
+            }
             Spacer(Modifier.width(6.dp))
             Pill("Close", false, tight = true) { Qr.stopHosting(ctx.applicationContext) }
         }
