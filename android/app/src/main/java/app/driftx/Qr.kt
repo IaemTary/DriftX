@@ -109,6 +109,9 @@ object Qr {
         if (ssid.isBlank() || password.isBlank()) return
         hosting = true
         switchingBand = false
+        // Trust the actual group frequency over what we requested: on some phones a 5 GHz
+        // request silently produces a 2.4 GHz group (or vice versa).
+        if (frequency > 0) using24Ghz = frequency in 2400..2500
         val shownName = Drift.name.ifBlank { deviceName.ifBlank { "DriftX" } }
         payload = QrPayload(
             name = shownName,

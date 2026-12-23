@@ -99,6 +99,7 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -1926,9 +1927,10 @@ private fun QrDisplayOverlay(modifier: Modifier = Modifier) {
         ) {
             val no5g = !P2p.supports5GHz(ctx)
             Pill(
-                if (no5g) "5 GHz (Unsupported)" else if (Qr.using24Ghz) "Try 5 GHz" else "Try 2.4 GHz",
+                if (no5g || Qr.using24Ghz) "Try 5 GHz" else "Try 2.4 GHz",
                 false,
                 tight = true,
+                modifier = if (no5g) Modifier.alpha(0.4f) else Modifier,
             ) {
                 if (no5g) {
                     Drift.notice = Notice("5 GHz unavailable", "This phone's Wi-Fi Direct hardware only supports 2.4 GHz.")

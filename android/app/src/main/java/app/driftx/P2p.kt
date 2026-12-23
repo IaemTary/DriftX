@@ -70,17 +70,17 @@ object P2p {
     fun supports5GHz(ctx: Context): Boolean {
         val wm = ctx.getSystemService(android.net.wifi.WifiManager::class.java) ?: return false
         if (!wm.is5GHzBandSupported) return false
-        if (android.os.Build.VERSION.SDK_INT >= 33) {
-            val mgr = ctx.getSystemService(WifiP2pManager::class.java)
-            if (mgr != null) {
-                val ok = runCatching {
-                    val m = mgr.javaClass.getMethod("isBandSupported", Int::class.javaPrimitiveType)
-                    m.invoke(mgr, WifiP2pConfig.GROUP_OWNER_BAND_5GHZ) as? Boolean
-                }.getOrNull()
-                if (ok == false) return false
-            }
-        }
-        return true
+        // WifiManager.is5GHzBandSupported is about normal Wi-Fi (STA), not Wi-Fi Direct GO.
+        // Budget phones often have 5 GHz STA but only 2.4 GHz P2P GO; creating a "5 GHz" group
+        // there yields a group that no peer can join. Only trust 5 GHz when we can positively
+        // confirm the P2P band via WifiP2pManager.isBandSupported (API 33+).
+        if (android.os.Build.VERSION.SDK_INT < 33) return false
+        val mgr = ctx.getSystemService(WifiP2pManager::class.java) ?: return false
+        val ok = runCatching {
+            val m = mgr.javaClass.getMethod("isBandSupported", Int::class.javaPrimitiveType)
+            m.invoke(mgr, WifiP2pConfig.GROUP_OWNER_BAND_5GHZ) as? Boolean
+        }.getOrNull()
+        return ok == true
     }
 
     @Volatile var preferredBand: Int = WifiP2pConfig.GROUP_OWNER_BAND_5GHZ
