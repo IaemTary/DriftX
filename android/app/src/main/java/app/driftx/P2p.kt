@@ -35,6 +35,8 @@ object P2p {
     private val serving = mutableSetOf<Long>()
     private var listenWatch: Runnable? = null
     private var serveGen: Long = 0L
+    private var teardownInFlight = false
+    private var pendingServe: (() -> Unit)? = null
 
     /** Name and passphrase for our saved group, made once per install. */
     private fun groupCreds(ctx: Context): Pair<String, String> {
@@ -94,6 +96,7 @@ object P2p {
             serving -= req
             return reply(null, "This phone does not support 5 GHz Wi-Fi Direct")
         }
+        closeLater?.let { main.removeCallbacks(it) }; closeLater = null
         val (ssid, pass) = groupCreds(ctx)
         val gen = ++serveGen
         val t0 = System.currentTimeMillis()

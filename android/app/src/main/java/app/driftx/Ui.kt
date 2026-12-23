@@ -1924,7 +1924,8 @@ private fun QrDisplayOverlay(modifier: Modifier = Modifier) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Pill(
-                if (Qr.using24Ghz) if (P2p.supports5GHz(ctx)) "Try 5 GHz" else "5 GHz unsupported" else "Try 2.4 GHz",
+                val no5g = !P2p.supports5GHz(ctx)
+                if (no5g) else if (Qr.using24Ghz) "Try 5 GHz" else "Try 2.4 GHz",
                 false,
                 tight = true,
             ) { if (!Qr.switchingBand) Qr.toggleBand(ctx.applicationContext) }

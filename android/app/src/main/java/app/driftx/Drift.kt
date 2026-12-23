@@ -118,6 +118,7 @@ object Drift {
     var notice by mutableStateOf<Notice?>(null)
     /** Things waiting to be sent while the user picks a device (from Share or the picker). */
     var outbox by mutableStateOf<Outbox?>(null)
+    private var pendingQrOutbox: Outbox? = null
 
     /** A folder the user picked (Storage Access Framework tree); null = use savePreset. */
     var saveTree by mutableStateOf<Uri?>(null)
@@ -604,6 +605,21 @@ object Drift {
         }
     }
 
+    fun prepareQrOutboxFromCurrent() {
+        if (outbox != null) pendingQrOutbox = outbox
+    }
+
+    fun onQrPeerConnected(device: Device) {
+        val box = outbox ?: pendingQrOutbox ?: return
+        if (outbox == null) outbox = box
+        pendingQrOutbox = null
+        send(device)
+    }
+
+    fun restorePendingQrOutboxIfNeeded() {
+    if (outbox == null && pendingQrOutbox != null) outbox = pendingQrOutbox
+}
+
     fun qrHost(on: Boolean, band24: Boolean = false) {
         P2p.preferredBand = if (band24) android.net.wifi.p2p.WifiP2pConfig.GROUP_OWNER_BAND_2GHZ else P2p.defaultBand(app)
         cmd("qr_host", "on" to on, "band" to if (band24) "2g" else "5g")
@@ -1030,6 +1046,7 @@ object Drift {
             "wifi_leave" -> Wifi.leave(app, e.getLong("req"))
             "hosting" -> {
                 if (e.optBoolean("on", true)) {
+                    restorePendingQrOutboxIfNeeded()
                     Qr.onHosting(
                         e.optString("ssid"), e.optString("password"),
                         e.optString("device_name"), e.optString("ip"),
@@ -1043,6 +1060,7 @@ object Drift {
                     p2pFreq = c?.frequency
                     cmd("p2p_hosted", "req" to req, "ssid" to c?.ssid, "password" to c?.password,
                         "device_name" to c?.deviceName, "frequency" to c?.frequency, "error" to err)
+                    if (err == null && c != null) pendingQrOutbox?.let { outbox = outbox ?: it }
                     if (err == null && c != null && c.frequency in 2400..2500 && notice == null) {
                         notice = Notice(if (c.frequency >= 4900) "Wi-Fi Direct on 5 GHz" else "Wi-Fi Direct on 2.4 GHz", "5 GHz is faster. If speed is low, try again.")
                     }
