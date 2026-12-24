@@ -197,7 +197,7 @@ object Qr {
         val w = maxX - minX + 1
         val h = maxY - minY + 1
         val side = maxOf(w, h) + pad * 2
-        val bg = android.graphics.Color.rgb(212, 212, 212)
+        val bg = android.graphics.Color.rgb(232, 232, 232)
         val fg = android.graphics.Color.rgb(16, 16, 16)
         val pixels = IntArray(side * side) { bg }
         val offX = (side - w) / 2
