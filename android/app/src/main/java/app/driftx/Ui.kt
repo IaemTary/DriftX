@@ -174,12 +174,12 @@ private fun Pill(label: String, primary: Boolean = false, soft: Boolean = false,
     Box(
         modifier
             .graphicsLayer { scaleX = s; scaleY = s }
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(50))
             .then(
                 when {
                     primary -> Modifier.background(p.fg)
                     soft -> Modifier.background(p.g2)
-                    else -> Modifier.border(1.dp, p.g2, RoundedCornerShape(12.dp))
+                    else -> Modifier.border(1.dp, p.g2, RoundedCornerShape(50))
                 }
             )
             .clickable(src, null, onClick = onClick)
@@ -325,7 +325,7 @@ fun DriftUi() {
                     }
                     Spacer(Modifier.weight(1f))
                     StatusLine(r)
-                    T(if (settings) "Close" else "Settings", 13.sp, p.g1, modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { settings = !settings }.padding(8.dp))
+                    T(if (settings) "Close" else "Settings", 13.sp, p.g1, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { settings = !settings }.padding(8.dp))
                 }
                 if (r == Route.Home && Updater.showBanner) UpdateBar { updatePopup = true }
                 Box(Modifier.fillMaxWidth().weight(1f).onGloballyPositioned { c ->

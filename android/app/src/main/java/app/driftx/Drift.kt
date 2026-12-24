@@ -1063,7 +1063,7 @@ object Drift {
                     if (err == null && c != null) pendingQrOutbox?.let { outbox = outbox ?: it }
                     if (err == null && c != null && c.frequency > 0) {
                         val bandLabel = if (c.frequency >= 4900) "5 GHz" else "2.4 GHz"
-                        val detail = if (c.frequency >= 4900) "Switched to 5 GHz Wi-Fi Direct." else "5 GHz is faster. If speed is low, try again."
+                        val detail = if (c.frequency >= 4900) "Switched to 5 GHz Wi-Fi Direct." else "5 GHz is faster. If speed is low, try 5 GHz."
                         notice = Notice("Wi-Fi Direct on $bandLabel", detail)
                     }
                 }
