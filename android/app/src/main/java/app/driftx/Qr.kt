@@ -133,6 +133,13 @@ object Qr {
 
     private var activeJoinReq: Long? = null
 
+    /** Called when the QR-initiated transfer ends or is abandoned: leave the joined network. */
+    fun releaseJoin(ctx: Context) {
+        val req = activeJoinReq ?: return
+        activeJoinReq = null
+        Wifi.leave(ctx, req)
+    }
+
     fun onScanned(ctx: Context, text: String) {
         if (!scanning) return
         scanning = false
