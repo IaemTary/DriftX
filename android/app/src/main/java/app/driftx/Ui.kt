@@ -166,12 +166,20 @@ private fun T(
 )
 
 @Composable
-private fun Pill(label: String, primary: Boolean = false, soft: Boolean = false, modifier: Modifier = Modifier, tight: Boolean = false,, roundedRect: Boolean = false onClick: () -> Unit) {
-        val shape = if (roundedRect) RoundedCornerShape(12.dp) else RoundedCornerShape(50)
+private fun Pill(
+    label: String,
+    primary: Boolean = false,
+    soft: Boolean = false,
+    modifier: Modifier = Modifier,
+    tight: Boolean = false,
+    roundedRect: Boolean = false,
+    onClick: () -> Unit,
+) {
     val p = LocalPal.current
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
     val s by animateFloatAsState(if (pressed) 0.96f else 1f, snappy(), label = "press")
+    val shape = if (roundedRect) RoundedCornerShape(12.dp) else RoundedCornerShape(50)
     Box(
         modifier
             .graphicsLayer { scaleX = s; scaleY = s }
@@ -180,7 +188,7 @@ private fun Pill(label: String, primary: Boolean = false, soft: Boolean = false,
                 when {
                     primary -> Modifier.background(p.fg)
                     soft -> Modifier.background(p.g2)
-                    else -> Modifier.border(1.dp, p.g2, RoundedCornerShape(50))
+                    else -> Modifier.border(1.dp, p.g2, shape)
                 }
             )
             .clickable(src, null, onClick = onClick)

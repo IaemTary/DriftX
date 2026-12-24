@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.DecodeHintType
+import com.google.zxing.EncodeHintType
 import com.google.zxing.MultiFormatReader
 import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.ReaderException
@@ -180,7 +181,7 @@ object Qr {
     }
 
         fun generateQrBitmap(text: String, size: Int = 768): ImageBitmap? = runCatching {
-        val matrix = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, size, size)
+        val matrix = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, size, size, mapOf(EncodeHintType.MARGIN to 1))
         val pixels = IntArray(size * size)
         val bg = android.graphics.Color.rgb(212, 212, 212) // dimmed gray instead of pure white
         val fg = android.graphics.Color.rgb(16, 16, 16)    // near-black modules
