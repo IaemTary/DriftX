@@ -181,14 +181,33 @@ object Qr {
     }
 
         fun generateQrBitmap(text: String, size: Int = 768): ImageBitmap? = runCatching {
-        val matrix = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, size, size, mapOf(EncodeHintType.MARGIN to 1))
-        val pixels = IntArray(size * size)
-        val bg = android.graphics.Color.rgb(212, 212, 212) // dimmed gray instead of pure white
-        val fg = android.graphics.Color.rgb(16, 16, 16)    // near-black modules
+        val hints = mapOf(EncodeHintType.MARGIN to 0)
+        val matrix = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, size, size, hints)
+        var minX = size; var maxX = -1; var minY = size; var maxY = -1
         for (y in 0 until size) for (x in 0 until size) {
-            pixels[y * size + x] = if (matrix[x, y]) fg else bg
+            if (matrix[x, y]) {
+                if (x < minX) minX = x
+                if (x > maxX) maxX = x
+                if (y < minY) minY = y
+                if (y > maxY) maxY = y
+            }
         }
-        Bitmap.createBitmap(pixels, size, size, Bitmap.Config.RGB_565).asImageBitmap()
+        if (maxX < minX || maxY < minY) return@runCatching null
+        val pad = 6
+        val w = maxX - minX + 1
+        val h = maxY - minY + 1
+        val side = maxOf(w, h) + pad * 2
+        val bg = android.graphics.Color.rgb(212, 212, 212)
+        val fg = android.graphics.Color.rgb(16, 16, 16)
+        val pixels = IntArray(side * side) { bg }
+        val offX = (side - w) / 2
+        val offY = (side - h) / 2
+        for (y in 0 until h) for (x in 0 until w) {
+            if (matrix[minX + x, minY + y]) {
+                pixels[(offY + y) * side + (offX + x)] = fg
+            }
+        }
+        Bitmap.createBitmap(pixels, side, side, Bitmap.Config.RGB_565).asImageBitmap()
     }.getOrNull()
 }
 
