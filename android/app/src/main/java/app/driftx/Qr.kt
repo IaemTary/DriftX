@@ -181,7 +181,7 @@ object Qr {
     }
 
         fun generateQrBitmap(text: String, size: Int = 768): ImageBitmap? = runCatching {
-        val hints = mapOf(EncodeHintType.MARGIN to 0)
+        val hints = mapOf(EncodeHintType.MARGIN to 1)
         val matrix = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, size, size, hints)
         var minX = size; var maxX = -1; var minY = size; var maxY = -1
         for (y in 0 until size) for (x in 0 until size) {

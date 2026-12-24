@@ -1913,14 +1913,17 @@ private fun QrDisplayOverlay(modifier: Modifier = Modifier) {
                 T("Regenerating QR code", 12.sp, p.g1, maxLines = 1)
             }
             payload != null -> {
-                val qrBg = Color(0xFFD4D4D4)
+                val qrBg = Color.White
+                val qrShape = RoundedCornerShape(18.dp)
                 val encoded = remember(payload, Qr.using24Ghz) { Qr.encode(payload) }
                 val bmp = remember(encoded, Qr.using24Ghz) { Qr.generateQrBitmap(encoded, 768) }
                 key(encoded, Qr.using24Ghz) {
                     Box(
                         Modifier.fillMaxWidth(0.86f).aspectRatio(1f)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(qrBg),
+                            .clip(qrShape)
+                            .background(qrBg)
+                            .border(1.dp, Color(0xFF1A1A1A), qrShape)
+                            .padding(6.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (bmp != null) Image(bmp, contentDescription = "QR code", modifier = Modifier.fillMaxSize())
