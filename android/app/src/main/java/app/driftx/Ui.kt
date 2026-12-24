@@ -541,6 +541,7 @@ private fun Home() {
     val line = when (Drift.visibility) {
         Visibility.Hidden -> "Hidden"
         Visibility.Always -> "Visible to everyone nearby"
+        Visibility.Trusted -> "Visible to trusted devices only"
         Visibility.TenMinutes -> {
             val left = ((Drift.visibleUntil - now) / 1000).coerceAtLeast(0)
             "Visible to everyone · %d:%02d".format(left / 60, left % 60)
@@ -549,9 +550,9 @@ private fun Home() {
     T(line, 13.sp, p.g1, mono = Drift.visibility == Visibility.TenMinutes)
     Spacer(Modifier.height(14.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        val next = when (Drift.visibility) { Visibility.TenMinutes -> Visibility.Always; Visibility.Always -> Visibility.Hidden; Visibility.Hidden -> Visibility.TenMinutes }
+        val next = when (Drift.visibility) { Visibility.TenMinutes -> Visibility.Always; Visibility.Always -> Visibility.Trusted; Visibility.Trusted -> Visibility.Hidden; Visibility.Hidden -> Visibility.TenMinutes }
         val w = Modifier.width(96.dp)
-        Pill(when (Drift.visibility) { Visibility.TenMinutes -> "10 min"; Visibility.Always -> "Always"; Visibility.Hidden -> "Hidden" }, modifier = w) { Drift.show(next) }
+        Pill(when (Drift.visibility) { Visibility.TenMinutes -> "10 min"; Visibility.Always -> "Always"; Visibility.Trusted -> "Trusted"; Visibility.Hidden -> "Hidden" }, modifier = w) { Drift.show(next) }
         Pill("Media", modifier = w) { pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
         Pill("Apps", modifier = w) { appsOpen = true }
     }
@@ -837,6 +838,12 @@ private fun SettingsSheet(close: () -> Unit, onPage: (Boolean) -> Unit) {
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                T("Connection", 13.sp, p.g1)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (m in Mode.entries)
+                        Pill(m.label, primary = Drift.mode == m, modifier = Modifier.weight(1f), tight = true) { Drift.useMode(m) }
+                }
+                T(Drift.mode.note + ". If the other device is set differently, the safer one is used.", 12.sp, p.g1)
                 T("If file exists", 13.sp, p.g1)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for ((mode, label) in listOf("rename" to "Rename", "overwrite" to "Overwrite", "skip" to "Skip"))

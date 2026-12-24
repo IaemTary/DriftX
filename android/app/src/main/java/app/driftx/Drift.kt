@@ -94,7 +94,14 @@ class Transfer(
         }
 }
 
-enum class Visibility { TenMinutes, Always, Hidden }
+enum class Visibility { TenMinutes, Always, Trusted, Hidden }
+
+/** How transfers travel (Settings > Connection). When two devices differ, both use the safer one. */
+enum class Mode(val id: String, val label: String, val note: String) {
+    Direct("direct", "Direct", "Device to device"),
+    Dual("dual", "Dual", "Direct and Wi-Fi at once"),
+    WifiOnly("wifi", "Wi-Fi only", "Through your router"),
+}
 
 data class CustomFolder(val uri: String, val label: String)
 
@@ -129,6 +136,8 @@ object Drift {
     /** Saved custom folders (up to 4). */
     val customFolders = mutableStateListOf<CustomFolder>()
     var collisionMode by mutableStateOf("rename")
+    /** Settings > Connection. Saved now; the network side follows in a later patch. */
+    var mode by mutableStateOf(Mode.Direct)
         private set
     var trustedAliasMap by mutableStateOf(mapOf<String, String>())
         private set
@@ -244,6 +253,11 @@ object Drift {
     fun useLook(l: Look) {
         look = l
         prefs.edit().putString("look", l.name).apply()
+    }
+
+    fun useMode(m: Mode) {
+        mode = m
+        prefs.edit().putString("mode", m.id).apply()
     }
 
     fun useCollisionMode(mode: String) {
